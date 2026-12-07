@@ -35,7 +35,7 @@ echo "offline: confirmed" | tee -a "$LOG"
 
 echo "2. Install from the wheelhouse only" | tee -a "$LOG"
 record "$PYTHON" -m venv "$VENV" || exit 2
-record "$VENV/bin/pip" install --no-index --find-links "$WHEELHOUSE" ms-cli || exit 2
+record "$VENV/bin/pip" install --no-index --find-links "$WHEELHOUSE" msentinel || exit 2
 record "$VENV/bin/msentinel" --version
 
 cd "$REPO" || exit 2

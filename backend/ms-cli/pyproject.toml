@@ -3,11 +3,11 @@ requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ms-cli"
+name = "msentinel"
 version = "0.1.0"
 description = "MergeSentinel local CLI (msentinel)"
 requires-python = ">=3.14,<3.15"
-dependencies = ["ms-core==0.1.0"]
+dependencies = ["msentinel-core==0.1.0"]
 
 [project.scripts]
 msentinel = "ms_cli.main:main"

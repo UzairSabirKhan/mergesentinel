@@ -3,7 +3,7 @@ requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ms-core"
+name = "msentinel-core"
 version = "0.1.0"
 description = "MergeSentinel analysis core (offline, no network)"
 requires-python = ">=3.14,<3.15"

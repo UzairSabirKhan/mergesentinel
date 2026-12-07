@@ -89,7 +89,7 @@ def test_tsx_with_jsx_parses() -> None:
     src = (
         b"import React from 'react';\n"
         b"import type { P } from './props';\n"
-        b"export const C = (p: P) => <div className=\"x\">{p.a}</div>;\n"
+        b'export const C = (p: P) => <div className="x">{p.a}</div>;\n'
     )
     assert extract_imports("c.tsx", src) == [
         ImportRef("react", 1, "js"),

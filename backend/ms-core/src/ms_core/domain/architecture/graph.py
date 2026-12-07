@@ -28,9 +28,7 @@ class DependencyGraph:
     refs: Mapping[str, tuple[ImportRef, ...]] = field(default_factory=dict, compare=False)
 
     @classmethod
-    def from_edges(
-        cls, files: Iterable[str], edges: Iterable[tuple[str, str]]
-    ) -> DependencyGraph:
+    def from_edges(cls, files: Iterable[str], edges: Iterable[tuple[str, str]]) -> DependencyGraph:
         return cls(frozenset(files), frozenset(edges))
 
     @cached_property

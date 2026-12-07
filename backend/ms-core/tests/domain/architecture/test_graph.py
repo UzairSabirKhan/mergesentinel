@@ -103,8 +103,13 @@ def test_js_unresolved_relative_dropped() -> None:
 def test_fan_in_fan_out_count_file_nodes_only() -> None:
     graph = DependencyGraph.from_edges(
         files("a.py", "b.py", "c.py"),
-        {("a.py", "b.py"), ("a.py", "c.py"), ("a.py", "package:os"), ("c.py", "b.py"),
-         ("b.py", "b.py")},
+        {
+            ("a.py", "b.py"),
+            ("a.py", "c.py"),
+            ("a.py", "package:os"),
+            ("c.py", "b.py"),
+            ("b.py", "b.py"),
+        },
     )
     assert graph.fan_out("a.py") == 2
     assert graph.fan_in("b.py") == 2
@@ -154,19 +159,19 @@ def test_non_utf8_file_is_skipped_and_listed(git_repo: GitRepo) -> None:
 def test_full_and_incremental_graph_equal(git_repo: GitRepo) -> None:
     steps: list[dict[str, str | None]] = [
         {"a.py": "import util\n", "b.py": "from pkg import x\n"},
-        {"util.py": "import os\n"},                              # resolves a.py's import
+        {"util.py": "import os\n"},  # resolves a.py's import
         {"pkg/__init__.py": "", "pkg/x.py": "from . import y\n"},
         {"pkg/y.py": "from ..a import f\n"},
         {"b.py": "from pkg import x, y\n"},
         {"web/i.ts": "import './c';\n"},
         {"web/c.tsx": "import '../lib';\n"},
         {"lib/index.js": "require('x');\n"},
-        {"util.py": None},                                       # a.py falls back to package
+        {"util.py": None},  # a.py falls back to package
         {"web/c.tsx": "import '../lib';\nimport './d';\n", "web/d.js": ""},
         {"x.py": "import pkg\n"},
         {"pkg/__init__.py": None},
         {"src/q.py": "import pkg.x\n"},
-        {"src/pkg/x.py": ""},                                    # shadows? root wins
+        {"src/pkg/x.py": ""},  # shadows? root wins
         {"a.py": "import util\nimport q\n"},
         {"lib/index.js": None},
         {"web/i.ts": "import './c';\nimport '../lib';\n"},

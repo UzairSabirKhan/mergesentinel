@@ -6,9 +6,22 @@ from pathlib import Path
 
 BANNED = frozenset(
     {
-        "socket", "ssl", "http", "urllib", "urllib3", "ftplib", "smtplib", "poplib",
-        "imaplib", "xmlrpc", "socketserver", "requests", "httpx", "aiohttp",
-        "websockets", "grpc",
+        "socket",
+        "ssl",
+        "http",
+        "urllib",
+        "urllib3",
+        "ftplib",
+        "smtplib",
+        "poplib",
+        "imaplib",
+        "xmlrpc",
+        "socketserver",
+        "requests",
+        "httpx",
+        "aiohttp",
+        "websockets",
+        "grpc",
     }
 )
 SRC = Path(__file__).resolve().parents[1] / "src" / "ms_core"

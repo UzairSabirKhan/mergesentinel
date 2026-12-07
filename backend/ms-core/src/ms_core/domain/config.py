@@ -149,8 +149,9 @@ def _rules(ctx: _Loader, node: Node) -> None:
         elif key == "excessive_coupling":
             for sub, sub_key_node, sub_node in ctx.mapping(value_node, "excessive_coupling") or []:
                 if sub in ("max_fan_in", "max_fan_out"):
-                    value = ctx.typed(sub_node, f"rules.excessive_coupling.{sub}", _is_int,
-                                      "a positive integer")
+                    value = ctx.typed(
+                        sub_node, f"rules.excessive_coupling.{sub}", _is_int, "a positive integer"
+                    )
                     if value is not None:
                         ctx.values[sub] = value
                 else:
@@ -185,8 +186,9 @@ def _risk_bands(ctx: _Loader, node: Node) -> None:
 def _summaries(ctx: _Loader, node: Node) -> None:
     for key, key_node, value_node in ctx.mapping(node, "summaries") or []:
         if key == "enabled":
-            value = ctx.typed(value_node, "summaries.enabled", lambda v: isinstance(v, bool),
-                              "true or false")
+            value = ctx.typed(
+                value_node, "summaries.enabled", lambda v: isinstance(v, bool), "true or false"
+            )
             if value is not None:
                 ctx.values["summaries_enabled"] = value
         else:
@@ -198,11 +200,14 @@ def _teams(ctx: _Loader, node: Node) -> None:
     for name, _, team_node in ctx.mapping(node, "teams") or []:
         for key, key_node, value_node in ctx.mapping(team_node, f"teams.{name}") or []:
             if key == "members":
-                value = ctx.typed(value_node, f"teams.{name}.members", _is_str_list,
-                                  "a list of GitHub logins and git emails")
+                value = ctx.typed(
+                    value_node,
+                    f"teams.{name}.members",
+                    _is_str_list,
+                    "a list of GitHub logins and git emails",
+                )
                 if value is not None:
                     teams[name] = tuple(value)
             else:
                 ctx.unknown(key_node, f"teams.{name}.{key}")
     ctx.values["teams"] = teams
-

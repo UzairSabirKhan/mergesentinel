@@ -98,9 +98,17 @@ def test_first_parent_commits_order(git_repo: GitRepo) -> None:
     git_repo.git("checkout", "-q", "main")
     c2 = git_repo.commit({"b.py": "2\n"}, msg="two", when="2024-01-03T00:00:00+00:00")
     run_git(
-        git_repo.path, "merge", "-q", "--no-ff", "-m", "merge side", "side",
-        env={"GIT_AUTHOR_DATE": "2024-01-04T00:00:00+00:00",
-             "GIT_COMMITTER_DATE": "2024-01-04T00:00:00+00:00"},
+        git_repo.path,
+        "merge",
+        "-q",
+        "--no-ff",
+        "-m",
+        "merge side",
+        "side",
+        env={
+            "GIT_AUTHOR_DATE": "2024-01-04T00:00:00+00:00",
+            "GIT_COMMITTER_DATE": "2024-01-04T00:00:00+00:00",
+        },
     )
     merge = git_repo.git("rev-parse", "HEAD")
     commits = GitCliAdapter(git_repo.path).first_parent_commits(None, merge)

@@ -11,3 +11,4 @@ test:
 
 lint:
 	.venv/bin/ruff check backend
+	.venv/bin/ruff format --check backend

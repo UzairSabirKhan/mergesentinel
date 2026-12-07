@@ -1,6 +1,7 @@
 """ArchitectureAnalyzer (CD-4b): builds and incrementally updates the dependency graph."""
 
 from ms_core.domain.architecture.graph import DependencyGraph
+from ms_core.domain.architecture.impact import ChangeImpact, change_impact
 from ms_core.domain.architecture.imports import ImportRef, extract_imports, language_for
 from ms_core.domain.architecture.resolve import resolve_import
 from ms_core.ports.git import ChangedFile, GitRepositoryPort
@@ -46,6 +47,12 @@ class ArchitectureAnalyzer:
         refs.update(new_refs)
         skipped |= new_skipped
         return self._assemble(frozenset(files), refs, frozenset(skipped))
+
+    def change_impact(
+        self, base: DependencyGraph, head: DependencyGraph, changed: list[ChangedFile]
+    ) -> ChangeImpact:
+        """Change Impact Score of a (base, head) pair (Spec 01 §6, FR5.3)."""
+        return change_impact(base, head, changed)
 
     @staticmethod
     def _parse(

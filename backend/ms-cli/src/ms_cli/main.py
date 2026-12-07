@@ -12,6 +12,7 @@ from ms_core.domain.config import Config, load_config
 from ms_core.usecases.validate_policy import CONFIG_FILE, ValidatePolicy
 
 from ms_cli import __version__
+from ms_cli.analyze_cmd import run_analyze
 from ms_cli.repo import find_repo_root, read_text
 
 EXIT_OK, EXIT_FINDINGS, EXIT_ERROR = 0, 1, 2
@@ -60,6 +61,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"msentinel {__version__}")
     commands = parser.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    analyze = commands.add_parser(
+        "analyze",
+        help="analyse the current branch against its merge base with the default branch",
+        description="Exit 0 if no new violations, 1 if there are new violations, 2 on error.",
+    )
+    analyze.add_argument(
+        "--base", help="branch to compare against (default: the branch origin/HEAD points to)"
+    )
+    analyze.set_defaults(handler=run_analyze)
 
     policy = commands.add_parser("policy", help="work with Architecture Policy Language files")
     policy_commands = policy.add_subparsers(dest="policy_command", required=True, metavar="<sub>")

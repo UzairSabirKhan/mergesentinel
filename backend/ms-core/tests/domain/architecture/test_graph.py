@@ -204,3 +204,15 @@ def test_incremental_handles_rename(git_repo: GitRepo) -> None:
     updated = analyzer.update_graph(analyzer.build_graph(git, base), git, head, changed)
     assert updated == analyzer.build_graph(git, head)
     assert ("m.py", "new.py") in updated.edges
+
+
+def test_submodule_added_in_change_does_not_break_update(git_repo: GitRepo) -> None:
+    git = GitCliAdapter(git_repo.path)
+    analyzer = ArchitectureAnalyzer()
+    base = git_repo.commit({"a.py": "import b\n", "b.py": ""})
+    git_repo.git("update-index", "--add", "--cacheinfo", f"160000,{base},vendor/chart.js")
+    head = git_repo.commit({})
+    changed = git.changed_files(base, head)
+    updated = analyzer.update_graph(analyzer.build_graph(git, base), git, head, changed)
+    assert updated == analyzer.build_graph(git, head)
+    assert "vendor/chart.js" not in updated.files

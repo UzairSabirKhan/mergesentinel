@@ -109,3 +109,13 @@ def test_usage_error_exit_2(capsys) -> None:
     with pytest.raises(SystemExit) as exc:
         main(["policy"])
     assert exc.value.code == 2
+
+
+def test_policy_check_dot_slash_config_path(repo, capsys) -> None:
+    repo.write(
+        {
+            "ms-config.yaml": "policies: [./policies/architecture.apl]\n",
+            "policies/architecture.apl": VALID,
+        }
+    )
+    assert run(capsys, "policy", "check", "policies/architecture.apl")[:2] == (0, "valid\n")

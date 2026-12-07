@@ -23,30 +23,18 @@ class ArchitectureAnalyzer:
     ) -> DependencyGraph:
         """Graph at ``rev`` from the graph at the previous revision (D-104).
 
-        Only changed files are re-parsed; every file's cached imports are re-resolved, because
-        adding or deleting a file can change what an unchanged file's import points to.
+        The file set is re-listed (one ``ls-tree``, so submodules and symlinks never enter);
+        only changed or new files are re-parsed; every file's cached imports are re-resolved,
+        because adding or deleting a file can change what an unchanged file's import targets.
         """
-        files = set(graph.files)
-        refs = dict(graph.refs)
-        skipped = set(graph.skipped)
-        to_parse: list[str] = []
-        for change in changed:
-            removed = [change.old_path] if change.status == "R" and change.old_path else []
-            if change.status == "D":
-                removed.append(change.path)
-            for path in removed:
-                files.discard(path)
-                refs.pop(path, None)
-                skipped.discard(path)
-            if change.status != "D" and language_for(change.path):
-                files.add(change.path)
-                to_parse.append(change.path)
-        new_refs, new_skipped = self._parse(git, rev, sorted(set(to_parse)))
-        for path in to_parse:
-            skipped.discard(path)
+        files = frozenset(p for p in git.list_files(rev) if language_for(p))
+        touched = {c.path for c in changed if c.status != "D"}
+        to_parse = sorted(p for p in files if p in touched or p not in graph.refs)
+        refs = {p: r for p, r in graph.refs.items() if p in files and p not in touched}
+        skipped = {p for p in graph.skipped if p in files and p not in touched}
+        new_refs, new_skipped = self._parse(git, rev, to_parse)
         refs.update(new_refs)
-        skipped |= new_skipped
-        return self._assemble(frozenset(files), refs, frozenset(skipped))
+        return self._assemble(files, refs, frozenset(skipped | new_skipped))
 
     def change_impact(
         self, base: DependencyGraph, head: DependencyGraph, changed: list[ChangedFile]

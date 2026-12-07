@@ -272,3 +272,16 @@ def test_builtin_coupling_only_when_threshold_newly_crossed() -> None:
         ("builtin:coupling", "m.py", "fan_out", "medium")
     ]
     assert EVAL.new_violations(policy({}), head, head, cfg) == []
+
+
+def test_shrunk_or_split_cycle_is_not_new() -> None:
+    base = graph({("a/x.py", "b/y.py"), ("b/y.py", "a/x.py"), ("b/y.py", "c/z.py"),
+                  ("c/z.py", "a/x.py")})  # fmt: skip
+    head = graph({("a/x.py", "b/y.py"), ("b/y.py", "a/x.py"), ("c/z.py", "a/x.py")})
+    assert EVAL.new_violations(policy({}), base, head, CONFIG) == []
+
+
+def test_grown_cycle_is_new() -> None:
+    base = graph({("a/x.py", "b/y.py"), ("b/y.py", "a/x.py")}, extra=("c/z.py",))
+    head = graph({("a/x.py", "b/y.py"), ("b/y.py", "c/z.py"), ("c/z.py", "a/x.py")})
+    assert [v.target for v in EVAL.new_violations(policy({}), base, head, CONFIG)] == ["a,b,c"]

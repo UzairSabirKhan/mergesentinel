@@ -85,11 +85,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="backslashreplace")  # paths that are not valid UTF-8
     args = build_parser().parse_args(argv)
     try:
         return int(args.handler(args))
     except KeyboardInterrupt:
         return _error("interrupted")
+    except Exception as exc:  # any failure is exit 2, never 1 ("new violations"), D-184
+        return _error(f"error: {type(exc).__name__}: {exc}")
 
 
 if __name__ == "__main__":

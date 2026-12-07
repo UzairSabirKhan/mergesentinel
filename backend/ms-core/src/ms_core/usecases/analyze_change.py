@@ -46,24 +46,42 @@ class ArchitectureResult:
         return self.base != self.head
 
 
-def _read(git: GitRepositoryPort, rev: str, path: str, present: set[str]) -> str | None:
+class _NotUtf8:
+    """Marker: the file exists but is not valid UTF-8."""
+
+
+NOT_UTF8 = _NotUtf8()
+
+
+def _read(git: GitRepositoryPort, rev: str, path: str, present: set[str]) -> str | _NotUtf8 | None:
     if path not in present:
         return None
     try:
-        return git.read_file(rev, path).decode("utf-8")
-    except GitCommandError, UnicodeDecodeError:
+        data = git.read_file(rev, path)
+    except GitCommandError:
         return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return NOT_UTF8
 
 
 def load_policies(git: GitRepositoryPort, rev: str) -> tuple[Config, PolicySet, list[PolicyIssue]]:
     """``ms-config.yaml`` and its policy set at ``rev``, with every issue found on the way."""
     present = set(git.list_files(rev))
-    config, issues = load_config(_read(git, rev, CONFIG_FILE, present), CONFIG_FILE)
+    raw = _read(git, rev, CONFIG_FILE, present)
+    if isinstance(raw, _NotUtf8):
+        message = f"{CONFIG_FILE} is not valid UTF-8; defaults used"
+        config, issues = Config(), [PolicyIssue("C001", 1, message, CONFIG_FILE)]
+    else:
+        config, issues = load_config(raw, CONFIG_FILE)
     parsed = []
     for path in config.policies:
         text = _read(git, rev, path, present)
         if text is None:
             issues.append(PolicyIssue("C003", 1, f"policy file not found: {path}", CONFIG_FILE))
+        elif isinstance(text, _NotUtf8):
+            issues.append(PolicyIssue("E001", 1, "file is not valid UTF-8", path))
         else:
             parsed.append(parse_apl(text, path))
     policy_set = build_policy_set(parsed, config.default_deny_severity)

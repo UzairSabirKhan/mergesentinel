@@ -38,7 +38,17 @@ class PolicyEvaluator:
     ) -> list[Violation]:
         """Violations at ``head`` whose identity is absent at ``base``, plus transitive denies."""
         before = {v.identity() for v in self.violations(policy_set, base, config)}
-        new = {v for v in self.violations(policy_set, head, config) if v.identity() not in before}
+        base_cycles = [set(c) for c in builtins.component_cycles(base)]
+        head_cycles = {",".join(c): set(c) for c in builtins.component_cycles(head)}
+        new = set()
+        for v in self.violations(policy_set, head, config):
+            if v.rule_id == "builtin:cycle":
+                # New only if its components were not already mutually dependent at base:
+                # a cycle that shrank or split is not new; one that grew is.
+                if not any(head_cycles[v.target] <= old for old in base_cycles):
+                    new.add(v)
+            elif v.identity() not in before:
+                new.add(v)
         new |= self._transitive(policy_set, base, head, config)
         return sorted(new, key=_sort_key)
 

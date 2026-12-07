@@ -157,3 +157,88 @@ def test_analyze_twice_identical_output(work: Repo, capsys) -> None:
     second = run(capsys)
     assert first == second
     assert first[0] == 1
+
+
+# --- final-review regressions and spec-named tests -------------------------------------------
+
+
+def _advance_main(work: Repo, files: dict[str, str]) -> None:
+    """Commit on main, push, fetch, and return to the feature branch."""
+    branch = work.git("rev-parse", "--abbrev-ref", "HEAD")
+    work.git("checkout", "-q", "main")
+    work.commit(files, "main moves on")
+    work.git("push", "-q", "origin", "main")
+    work.git("fetch", "-q", "origin")
+    work.git("checkout", "-q", branch)
+
+
+def test_policies_read_at_merge_base_not_head(work: Repo, capsys) -> None:
+    work.commit({"src/api/x.py": "from src.data import y\n"})
+    _advance_main(work, {"policies/architecture.apl": POLICY + "allow api -> data\n"})
+    code, out, _ = run(capsys)
+    assert code == 1
+    assert "closed:api src/api/x.py -> src/data/y.py" in out
+
+
+def test_exit_1_on_new_violation(work: Repo, capsys) -> None:
+    work.commit({"src/api/x.py": "from src.data import y\n"})
+    assert run(capsys)[0] == 1
+
+
+def test_exit_0_without(work: Repo, capsys) -> None:
+    work.commit({"src/api/z.py": "from src.services import s\n"})
+    assert run(capsys)[0] == 0
+
+
+def test_exit_2_on_error(work: Repo, capsys, monkeypatch) -> None:
+    work.commit({"src/api/x.py": "from src.data import y\n"})
+    monkeypatch.setenv("PATH", "")
+    code, out, err = run(capsys)
+    assert (code, out) == (2, "")
+    assert err.startswith("msentinel: ")
+
+
+def test_yaml_tag_in_config_is_reported_not_exit_1(work: Repo, capsys) -> None:
+    _advance_main(work, {"ms-config.yaml": "policies: !include x.apl\n"})
+    work.git("rebase", "-q", "origin/main")
+    work.commit({"README.md": "x\n"})
+    code, out, _ = run(capsys)
+    assert code == 0
+    assert "ms-config.yaml:1: C001" in out
+
+
+def test_dot_slash_policy_path_is_applied(work: Repo, capsys) -> None:
+    _advance_main(work, {"ms-config.yaml": "policies: [./policies/architecture.apl]\n"})
+    work.git("rebase", "-q", "origin/main")
+    work.commit({"src/api/x.py": "from src.data import y\n"})
+    code, out, _ = run(capsys)
+    assert code == 1
+    assert "closed:api" in out
+    assert "C003" not in out
+
+
+def test_non_utf8_config_is_reported(work: Repo, capsys) -> None:
+    (work.path / "ms-config.yaml").write_bytes(CONFIG.encode("utf-16"))
+    work.git("checkout", "-q", "main")
+    work.git("add", "ms-config.yaml")
+    work.git("commit", "-q", "-m", "utf16 config")
+    work.git("push", "-q", "origin", "main")
+    work.git("fetch", "-q", "origin")
+    work.git("checkout", "-q", "feature")
+    work.git("rebase", "-q", "origin/main")
+    work.commit({"README.md": "x\n"})
+    _, out, _ = run(capsys)
+    assert "ms-config.yaml:1: C001 ms-config.yaml is not valid UTF-8" in out
+
+
+def test_non_utf8_file_name_does_not_crash(work: Repo, capsys) -> None:
+    import os
+
+    os.chdir(work.path)
+    with open(b"src/api/caf\xe9.py", "wb") as handle:
+        handle.write(b"from src.data import y\n")
+    work.git("add", "-A")
+    work.git("commit", "-q", "-m", "odd name")
+    code, out, err = run(capsys)
+    assert code == 1, err
+    assert "closed:api" in out

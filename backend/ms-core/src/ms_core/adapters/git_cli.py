@@ -1,5 +1,6 @@
 """GitCliAdapter: GitRepositoryPort over the ``git`` executable, read-only subcommands only."""
 
+import os
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -7,6 +8,15 @@ from pathlib import Path
 from ms_core.ports.git import ChangedFile, CommitInfo, DefaultBranchUnknown, GitCommandError
 
 _FIELD = "\x1f"
+_BLOB_MODES = frozenset({"100644", "100755"})  # regular files; not symlinks (120000) or submodules
+# Never fetch missing objects from a promisor remote (partial clones), never take optional
+# locks such as the index refresh in `git status`: the adapter stays local and read-only.
+_ENV = {"GIT_NO_LAZY_FETCH": "1", "GIT_OPTIONAL_LOCKS": "0"}
+
+
+def _path(raw: bytes | str) -> str:
+    """Git paths are bytes; keep undecodable bytes round-trippable (surrogateescape)."""
+    return raw if isinstance(raw, str) else raw.decode("utf-8", "surrogateescape")
 
 
 class GitCliAdapter:
@@ -15,13 +25,17 @@ class GitCliAdapter:
     def __init__(self, repo_path: Path) -> None:
         self._repo = Path(repo_path)
 
-    def _run(self, *args: str, stdin: bytes | None = None) -> bytes:
-        proc = subprocess.run(
+    def _proc(self, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
             ["git", "-C", str(self._repo), *args],
             input=stdin,
             capture_output=True,
             check=False,
+            env={**os.environ, **_ENV},
         )
+
+    def _run(self, *args: str, stdin: bytes | None = None) -> bytes:
+        proc = self._proc(*args, stdin=stdin)
         if proc.returncode != 0:
             message = proc.stderr.decode("utf-8", "replace").strip()
             raise GitCommandError(f"git {args[0]} failed: {message}")
@@ -31,11 +45,7 @@ class GitCliAdapter:
         return self._run(*args).decode("utf-8").strip()
 
     def default_branch(self) -> str:
-        proc = subprocess.run(
-            ["git", "-C", str(self._repo), "symbolic-ref", "-q", "refs/remotes/origin/HEAD"],
-            capture_output=True,
-            check=False,
-        )
+        proc = self._proc("symbolic-ref", "-q", "refs/remotes/origin/HEAD")
         ref = proc.stdout.decode("utf-8").strip()
         if proc.returncode != 0 or not ref:
             raise DefaultBranchUnknown("default branch unknown; pass --base")
@@ -48,8 +58,15 @@ class GitCliAdapter:
         return self._text("rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}")
 
     def list_files(self, rev: str) -> list[str]:
-        out = self._run("ls-tree", "-r", "-z", "--name-only", "--full-tree", rev)
-        return sorted(p for p in out.decode("utf-8").split("\0") if p)
+        out = self._run("ls-tree", "-r", "-z", "--full-tree", rev)
+        paths = []
+        for entry in out.split(b"\0"):
+            if not entry:
+                continue
+            meta, _, raw_path = entry.partition(b"\t")
+            if meta.split(b" ")[0].decode() in _BLOB_MODES:
+                paths.append(_path(raw_path))
+        return sorted(paths)
 
     def read_file(self, rev: str, path: str) -> bytes:
         return self._run("show", f"{rev}:{path}")
@@ -57,7 +74,7 @@ class GitCliAdapter:
     def read_files(self, rev: str, paths: list[str]) -> dict[str, bytes]:
         if not paths:
             return {}
-        request = "".join(f"{rev}:{p}\n" for p in paths).encode("utf-8")
+        request = "".join(f"{rev}:{p}\n" for p in paths).encode("utf-8", "surrogateescape")
         out = self._run("cat-file", "--batch", stdin=request)
         result: dict[str, bytes] = {}
         pos = 0
@@ -73,7 +90,7 @@ class GitCliAdapter:
         return result
 
     def changed_files(self, base: str, head: str) -> list[ChangedFile]:
-        status_out = self._run("diff", "--name-status", "-z", "-M", base, head).decode("utf-8")
+        status_out = _path(self._run("diff", "--name-status", "-z", "-M", base, head))
         tokens = status_out.split("\0")
         statuses: dict[str, tuple[str, str | None]] = {}
         i = 0
@@ -85,7 +102,7 @@ class GitCliAdapter:
             else:
                 statuses[tokens[i + 1]] = (code[0], None)
                 i += 2
-        numstat_out = self._run("diff", "--numstat", "-z", "-M", base, head).decode("utf-8")
+        numstat_out = _path(self._run("diff", "--numstat", "-z", "-M", base, head))
         counts: dict[str, tuple[int, int]] = {}
         tokens = numstat_out.split("\0")
         i = 0
@@ -113,7 +130,7 @@ class GitCliAdapter:
         fmt = _FIELD.join(["%H", "%P", "%aN", "%aE", "%aI", "%B"])
         out = self._run("log", "--first-parent", "--reverse", "-z", f"--format={fmt}", rng)
         commits: list[CommitInfo] = []
-        for entry in out.decode("utf-8").split("\0"):
+        for entry in out.decode("utf-8", "replace").split("\0"):
             if not entry:
                 continue
             sha, parents, name, email, date, message = entry.split(_FIELD, 5)

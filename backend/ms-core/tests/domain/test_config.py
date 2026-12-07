@@ -97,3 +97,22 @@ def test_top_level_not_a_mapping_C002() -> None:
     config, issues = load_config("- just\n- a list\n")
     assert codes(issues) == [("C002", 1)]
     assert config == Config()
+
+
+def test_yaml_tag_is_C001_not_a_crash() -> None:
+    config, issues = load_config("policies: !include x.apl\n")
+    assert [(i.code, i.line) for i in issues] == [("C001", 1)]
+    assert config == Config()
+
+
+def test_policy_paths_are_normalised() -> None:
+    text = "policies: [./policies/a.apl, 'policies\\\\b.apl', policies//c.apl]\n"
+    config, issues = load_config(text)
+    assert issues == []
+    assert config.policies == ("policies/a.apl", "policies/b.apl", "policies/c.apl")
+
+
+def test_policy_path_outside_repository_C002() -> None:
+    config, issues = load_config("policies: [../x.apl, /etc/y.apl, ok.apl]\n")
+    assert [i.code for i in issues] == ["C002", "C002"]
+    assert config.policies == ("ok.apl",)

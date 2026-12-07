@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 
 from ms_core.adapters.git_cli import GitCliAdapter
-from ms_core.ports.git import ChangedFile, DefaultBranchUnknown, GitRepositoryPort
+from ms_core.ports.git import (
+    ChangedFile,
+    DefaultBranchUnknown,
+    GitCommandError,
+    GitRepositoryPort,
+)
 from tests.conftest import GitRepo, run_git
 
 
@@ -141,3 +146,59 @@ def test_read_files_batch_equals_read_file(git_repo: GitRepo) -> None:
     assert len(paths) == 100
     batch = git.read_files(sha, paths)
     assert batch == {p: git.read_file(sha, p) for p in paths}
+
+
+# --- final-review regressions ------------------------------------------------------------------
+
+
+def test_list_files_skips_submodules_and_symlinks(git_repo: GitRepo) -> None:
+    sha = git_repo.commit({"a.py": "x = 1\n"})
+    git_repo.git("update-index", "--add", "--cacheinfo", f"160000,{sha},vendor/chart.js")
+    (git_repo.path / "link.py").symlink_to("a.py")
+    git_repo.git("add", "link.py")
+    head = git_repo.commit({})
+    assert GitCliAdapter(git_repo.path).list_files(head) == ["a.py"]
+
+
+def test_status_does_not_write_the_index(git_repo: GitRepo) -> None:
+    import os
+
+    git_repo.commit({"a.py": "1\n"})
+    target = git_repo.path / "a.py"
+    os.utime(target, ns=(10**18, 10**18))  # stat data now differs from the index
+    index = git_repo.path / ".git" / "index"
+    before = index.stat().st_mtime_ns
+    assert GitCliAdapter(git_repo.path).has_uncommitted_changes() is False
+    assert index.stat().st_mtime_ns == before
+
+
+def test_non_utf8_path_names_do_not_crash(git_repo: GitRepo) -> None:
+    import os
+
+    base = git_repo.commit({"a.py": "1\n"})
+    os.chdir(git_repo.path)
+    with open(b"caf\xe9.py", "wb") as handle:
+        handle.write(b"import a\n")
+    git_repo.git("add", "-A")
+    head = git_repo.commit({})
+    git = GitCliAdapter(git_repo.path)
+    names = git.list_files(head)
+    assert len(names) == 2
+    odd = next(n for n in names if n != "a.py")
+    assert git.read_files(head, [odd])[odd] == b"import a\n"
+    assert {c.path for c in git.changed_files(base, head)} == {odd}
+
+
+def test_partial_clone_never_fetches(git_repo: GitRepo, tmp_path: Path) -> None:
+    git_repo.git("config", "uploadpack.allowFilter", "true")
+    sha = git_repo.commit({"a.py": "x = 1\n"})
+    clone = tmp_path / "partial"
+    subprocess.run(
+        ["git", "clone", "-q", "--no-checkout", "--filter=blob:none",
+         f"file://{git_repo.path}", str(clone)],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    objects = sorted(p.name for p in (clone / ".git" / "objects" / "pack").iterdir())
+    with pytest.raises(GitCommandError):
+        GitCliAdapter(clone).read_files(sha, ["a.py"])
+    assert sorted(p.name for p in (clone / ".git" / "objects" / "pack").iterdir()) == objects

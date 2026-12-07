@@ -76,9 +76,14 @@ def _strongly_connected(adj: dict[str, set[str]]) -> list[list[str]]:
     return result
 
 
+def component_cycles(graph: DependencyGraph) -> list[list[str]]:
+    """Strongly connected sets of two or more components, each sorted."""
+    return _strongly_connected(_component_edges(graph))
+
+
 def cycle_violations(graph: DependencyGraph) -> set[Violation]:
     found = set()
-    for members in _strongly_connected(_component_edges(graph)):
+    for members in component_cycles(graph):
         listed = ",".join(members)
         found.add(
             Violation(

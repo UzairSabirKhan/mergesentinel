@@ -4,6 +4,8 @@ Errors never stop the load: each bad key is reported with its line and the defau
 for that key, so every analysis that does not need it still runs.
 """
 
+import posixpath
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -101,6 +103,15 @@ def load_config(text: str | None, path: str = "ms-config.yaml") -> tuple[Config,
     if root is None:
         return Config(), []
     ctx = _Loader(path, loader)
+    try:
+        return _apply(ctx, root)
+    except yaml.MarkedYAMLError as exc:  # e.g. an unknown tag such as !include
+        mark = exc.problem_mark or exc.context_mark
+        line = mark.line + 1 if mark else 1
+        return Config(), [PolicyIssue("C001", line, f"YAML error: {exc.problem or exc}", path)]
+
+
+def _apply(ctx: _Loader, root: Node) -> tuple[Config, list[PolicyIssue]]:
     top = ctx.mapping(root, "ms-config.yaml")
     if top is None:
         return Config(), ctx.issues
@@ -123,16 +134,37 @@ def load_config(text: str | None, path: str = "ms-config.yaml") -> tuple[Config,
     return config, ctx.issues
 
 
+def normalise_repo_path(raw: str) -> str | None:
+    """Repo-relative ``/`` path, or ``None`` if it points outside the repository."""
+    path = raw.replace("\\", "/")
+    if path.startswith("/") or re.match(r"^[A-Za-z]:", path):
+        return None
+    path = posixpath.normpath(path)
+    if path in (".", "..") or path.startswith("../"):
+        return None
+    return path
+
+
+def _paths(ctx: _Loader, node: Node, name: str) -> None:
+    if ctx.typed(node, name, _is_str_list, "a list of file paths") is None:
+        return
+    paths = []
+    for item in node.value:
+        raw = ctx.value(item)
+        path = normalise_repo_path(raw)
+        if path is None:
+            ctx.issue(item, f"'{name}' entry must be a path inside the repository, got {raw!r}")
+        else:
+            paths.append(path)
+    ctx.values[name] = tuple(dict.fromkeys(paths))
+
+
 def _policies(ctx: _Loader, node: Node) -> None:
-    value = ctx.typed(node, "policies", _is_str_list, "a list of file paths")
-    if value is not None:
-        ctx.values["policies"] = tuple(value)
+    _paths(ctx, node, "policies")
 
 
 def _custom_rules(ctx: _Loader, node: Node) -> None:
-    value = ctx.typed(node, "custom_rules", _is_str_list, "a list of file paths")
-    if value is not None:
-        ctx.values["custom_rules"] = tuple(value)
+    _paths(ctx, node, "custom_rules")
 
 
 def _rules(ctx: _Loader, node: Node) -> None:

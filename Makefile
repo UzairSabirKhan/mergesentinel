@@ -7,7 +7,7 @@ venv:
 
 test:
 	$(PY) -m pytest backend/ms-core
-	$(PY) -m pytest backend/ms-cli || [ $$? -eq 5 ]
+	$(PY) -m pytest backend/ms-cli
 
 lint:
 	.venv/bin/ruff check backend

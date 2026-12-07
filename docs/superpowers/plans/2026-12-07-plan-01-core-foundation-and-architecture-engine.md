@@ -1,6 +1,6 @@
 # Plan 01 — Core foundation, APL and the architecture engine
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (Native execution chosen by Uzair on 2026-12-07) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A pip-installable `ms-core` with a read-only git adapter, the APL language, the dependency graph, policy evaluation (only-new violations), the Change Impact Score, and an `msentinel` CLI whose `policy check` and architecture-only `analyze` work offline.
 

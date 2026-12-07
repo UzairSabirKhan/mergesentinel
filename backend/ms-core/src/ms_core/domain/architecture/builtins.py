@@ -109,7 +109,8 @@ def coupling_violations(graph: DependencyGraph, config: Config) -> set[Violation
                         kind,
                         "medium",
                         None,
-                        f"'{path}' has {kind.replace('_', '-')} {value}, above the limit of {limit}",
+                        f"'{path}' has {kind.replace('_', '-')} {value}, "
+                        f"above the limit of {limit}",
                         "split the file or reduce its dependencies",
                     )
                 )

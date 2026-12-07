@@ -15,6 +15,7 @@
 - Python `>=3.14,<3.15`; every runtime dependency pinned with `==`.
 - Packages: `backend/ms-core` (network imports forbidden) and `backend/ms-cli` (network imports forbidden). Every task below names its package, owner, and the FR / D-rows it implements (skills guide B1).
 - `ms_core` imports none of: `socket`, `ssl`, `http`, `urllib`, `urllib3`, `ftplib`, `smtplib`, `poplib`, `imaplib`, `xmlrpc`, `socketserver`, `requests`, `httpx`, `aiohttp`, `websockets`, `grpc` (Spec 01 §2). Enforced statically by `tests/test_no_network_imports.py` and at runtime by the audit-hook test in Task 12.
+- Task order follows D-095: the policy model and evaluator (Task 6) come before the lexer and parser (Task 8) and the semantic checks (Task 9). If the parser slips, a YAML-to-PolicySet loader is the development stopgap only (D-095).
 - Python names follow the class diagrams (Spec 01 §3 table). Outputs that users see are sorted, so two runs print the same bytes (REL-5).
 - Supported extensions exactly `.py .js .jsx .ts .tsx`; grammar mapping py→python, js/jsx→javascript, ts→typescript, tsx→tsx (D-165).
 - Exit codes 0 / 1 / 2 as in Spec 01 §2.
@@ -23,11 +24,11 @@
 
 ## Review Focus
 
-1. A file under a policy glob that is not valid UTF-8 → skipped with a config-free warning, never a crash. Pinned in Task 6.
-2. A Python file with a syntax error → its imports that Tree-sitter can still read are kept, and the analysis continues. Pinned in Task 6.
+1. A file under a policy glob that is not valid UTF-8 → skipped with a config-free warning, never a crash. Pinned in Task 4.
+2. A Python file with a syntax error → its imports that Tree-sitter can still read are kept, and the analysis continues. Pinned in Task 4.
 3. A repository whose `origin/HEAD` is unset → `analyze` exits 2 with "default branch unknown; pass --base". Pinned in Task 11.
-4. An `.apl` file with Windows line endings or a trailing line without a newline → parses the same as LF. Pinned in Task 3.
-5. Import cycles in the graph (including self-imports) → BFS and cycle detection terminate. Pinned in Task 8.
+4. An `.apl` file with Windows line endings or a trailing line without a newline → parses the same as LF. Pinned in Task 8.
+5. Import cycles in the graph (including self-imports) → BFS and cycle detection terminate. Pinned in Task 6.
 
 ---
 
@@ -73,57 +74,21 @@ Package: ms-core · Owner: Momin (shared port; Uzair reviews `first_parent_commi
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(core): read-only git port and CLI adapter`
 
-### Task 3: APL lexer and parser (E001)
-
-Package: ms-core · Owner: Momin · Implements: D-093, D-182, D-193, FR8.2, FR16.6
-
-**Files:**
-- Create: `ms_core/domain/policy/ast.py`, `ms_core/domain/policy/parser.py`, `ms_core/domain/policy/errors.py`, `tests/domain/policy/test_parser.py`
-
-**Interfaces:**
-- Produces:
-  - `PolicyIssue(code: str, line: int, message: str, file: str)` (frozen dataclass) in `errors.py`
-  - AST (frozen dataclasses): `LayerDecl(name, patterns: tuple[str,...], line)`, `AllowRule(source, target, line)`, `DenyRule(source, target: str, target_is_package: bool, transitive: bool, severity: str | None, line)`, `PolicyFile(path, statements: tuple, issues: tuple[PolicyIssue,...])`
-  - `parse_apl(text: str, path: str) -> PolicyFile` — never raises on bad input; each bad line yields one E001 and parsing continues with the next line.
-
-- [ ] **Step 1: Write failing tests:** `test_parses_mockup_m8_valid_lines` (lines 3–11 of the M8 mockup → 4 LayerDecl, 2 AllowRule, 1 DenyRule with severity `critical`); `test_invalid_severity_is_E001` (`deny edge -> package "pg" severity urgent` → issue E001 line 1 message `invalid severity 'urgent' — expected low, medium, high or critical`); `test_transitive_allow_is_E001`; `test_multi_pattern_layer` (`layer core = "a/**", "b/**"`); `test_comments_blank_lines_crlf_and_no_final_newline` (same AST for LF and CRLF, last line without `\n`); `test_unterminated_string_E001`.
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** a hand-written tokenizer per line (tokens: NAME, STRING, ARROW `->`, TARROW `->>`, EQUALS, COMMA, keywords) and a recursive-descent statement parser (D-093) following Spec 01 §5.1.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** `feat(policy): APL tokenizer and recursive-descent parser`
-
-### Task 4: Policy set and semantic checks (E002–E004)
-
-Package: ms-core · Owner: Momin · Implements: D-094, D-182, D-246, FR8.2
-
-**Files:**
-- Create: `ms_core/domain/policy/policy_set.py`, `tests/domain/policy/test_semantics.py`
-
-**Interfaces:**
-- Consumes: `parse_apl`, AST from Task 3.
-- Produces: `PolicySet(layers: dict[str, LayerDecl], allows: frozenset[tuple[str,str]], denies: tuple[DenyRule,...], issues: tuple[PolicyIssue,...], layer_order: tuple[str,...])` and `build_policy_set(files: list[PolicyFile], default_deny_severity: str) -> PolicySet`. Deny rules without severity get the default. A `PolicySet` with any issue is still returned; evaluation uses only error-free statements.
-
-- [ ] **Step 1: Write failing tests:** `test_conflict_E002_points_to_other_line` (M8 lines 11 and 12 → E002 at line 12, message contains `(see line 11)`); `test_undeclared_layer_E003` (M8 line 13 → `undeclared layer 'cache'`); `test_duplicate_layer_across_files_E004` (two files → message names the other file and line); `test_default_severity_applied`; `test_closed_layers` (`closed_layers()` returns layers with any allow).
-- [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** → PASS; also run the full M8 text through parse + build and assert exactly the three issues E001@14, E002@12, E003@13 (Spec 01 acceptance test 1).
-- [ ] **Step 5: Commit** `feat(policy): policy set with E002–E004 semantic checks`
-
-### Task 5: ms-config.yaml loader
+### Task 3: ms-config.yaml loader
 
 Package: ms-core · Owner: Momin (rules keys) with Uzair (risk_bands, teams) · Implements: D-168, D-170, D-255, FR12.12, FR12.13
 
 **Files:**
-- Create: `ms_core/domain/config.py`, `tests/domain/test_config.py`
+- Create: `ms_core/domain/config.py`, `ms_core/domain/policy/errors.py`, `tests/domain/test_config.py`
 
 **Interfaces:**
-- Produces: `Config` (frozen dataclass with the keys and defaults of Spec 01 §4: `policies: tuple[str,...]`, `default_deny_severity`, `closed_layer_severity`, `max_fan_in`, `max_fan_out`, `custom_rule_timeout_seconds`, `custom_rules`, `risk_bands: tuple[float,float,float]`, `summaries_enabled`, `teams: dict[str, tuple[str,...]]`) and `load_config(text: str | None, path: str = "ms-config.yaml") -> tuple[Config, list[PolicyIssue]]`. `None` text → defaults, no issues. Issues use codes `C001` (YAML syntax, with line) and `C002` (unknown key or wrong type, with line from the YAML node's `start_mark`).
+- Produces: `PolicyIssue(code: str, line: int, message: str, file: str)` (frozen dataclass, `errors.py`; shared by config, APL and W001 issues); `Config` (frozen dataclass with the keys and defaults of Spec 01 §4: `policies: tuple[str,...]`, `default_deny_severity`, `closed_layer_severity`, `max_fan_in`, `max_fan_out`, `custom_rule_timeout_seconds`, `custom_rules`, `risk_bands: tuple[float,float,float]`, `summaries_enabled`, `teams: dict[str, tuple[str,...]]`) and `load_config(text: str | None, path: str = "ms-config.yaml") -> tuple[Config, list[PolicyIssue]]`. `None` text → defaults, no issues. Issues use codes `C001` (YAML syntax, with line) and `C002` (unknown key or wrong type, with line from the YAML node's `start_mark`).
 
 - [ ] **Step 1: Write failing tests:** `test_missing_file_gives_defaults` (risk bands `(0.30,0.60,0.85)`, summaries False, timeout 10); `test_mockup_m3_config_parses` (the M3 text with `critical: 0.85`); `test_yaml_syntax_error_C001_has_line`; `test_unknown_key_C002_ignored`; `test_invalid_severity_value_C002`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** with `yaml.compose` to keep line marks. **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(core): ms-config.yaml loader with line-numbered errors`
 
-### Task 6: Import extraction with Tree-sitter
+### Task 4: Import extraction with Tree-sitter
 
 Package: ms-core · Owner: Momin · Implements: D-060, D-097, D-165, CON-10
 
@@ -137,7 +102,7 @@ Package: ms-core · Owner: Momin · Implements: D-060, D-097, D-165, CON-10
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement** with Tree-sitter queries per language; cache `Parser` per language. **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(architecture): Tree-sitter import extraction for py/js/jsx/ts/tsx`
 
-### Task 7: Import resolution and the dependency graph
+### Task 5: Import resolution and the dependency graph
 
 Package: ms-core · Owner: Momin · Implements: D-097, D-104, D-116, D-234
 
@@ -145,29 +110,29 @@ Package: ms-core · Owner: Momin · Implements: D-097, D-104, D-116, D-234
 - Create: `ms_core/domain/architecture/graph.py`, `ms_core/domain/architecture/resolve.py`, `ms_core/domain/architecture/analyzer.py`, `tests/domain/architecture/test_graph.py`
 
 **Interfaces:**
-- Consumes: `extract_imports`, `GitRepositoryPort.list_files/read_file`.
+- Consumes: `extract_imports` (Task 4), `GitRepositoryPort.list_files/read_files` (Task 2).
 - Produces: `DependencyGraph` with `files: frozenset[str]`, `edges: frozenset[tuple[str,str]]` (target may be `package:<name>`), `fan_in(f) -> int`, `fan_out(f) -> int` (file targets only), `dependents(f) -> set[str]`; `ArchitectureAnalyzer.build_graph(git: GitRepositoryPort, rev: str) -> DependencyGraph` (bulk read via `read_files`); `ArchitectureAnalyzer.update_graph(graph: DependencyGraph, git: GitRepositoryPort, rev: str, changed: list[ChangedFile]) -> DependencyGraph` (re-parses only changed files, handles additions, deletions and renames); `resolve_import(importer: str, ref: ImportRef, files: frozenset[str]) -> str` returning a file path or `package:<name>` per Spec 01 §6.
 
 - [ ] **Step 1: Write failing tests:** Python absolute from root and from `src/`; relative `..`; `x.py` preferred over `x/__init__.py`; JS `./a` → `a.ts`, `./dir` → `dir/index.tsx`; bare `@s/p/x` → `package:@s/p`; graph from a fixture repo commit equals the expected edge set; `test_full_and_incremental_graph_equal` (replay 20 fixture commits with `update_graph` and compare with `build_graph` at each commit).
 - [ ] **Step 2–4:** run FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat(architecture): import resolution and file dependency graph`
 
-### Task 8: Policy evaluation — deny, closed layers, transitive deny, built-ins, only-new
+### Task 6: Policy model and evaluation — deny, closed layers, transitive deny, built-ins, only-new
 
 Package: ms-core · Owner: Momin · Implements: D-063, D-094, D-122, D-123, D-182, FR12.15, FR16.1
 
 **Files:**
-- Create: `ms_core/domain/policy/layers.py`, `ms_core/domain/policy/evaluator.py`, `ms_core/domain/architecture/builtins.py`, `tests/domain/policy/test_evaluator.py`
+- Create: `ms_core/domain/policy/ast.py`, `ms_core/domain/policy/policy_set.py`, `ms_core/domain/policy/layers.py`, `ms_core/domain/policy/evaluator.py`, `ms_core/domain/architecture/builtins.py`, `tests/domain/policy/test_evaluator.py`
 
 **Interfaces:**
-- Consumes: `PolicySet`, `DependencyGraph`, `Config`.
-- Produces: `Violation(rule_id: str, source: str, target: str, severity: str, line: int | None, message: str, suggested_fix: str)` with `identity() -> tuple`; `assign_layers(files, policy_set) -> tuple[dict[str, str], list[PolicyIssue]]` (first match, Spec 01 §5.2, globs via a `**`-aware matcher in `layers.py`; W001 issues for overlapping layers); `PolicyEvaluator.violations(policy_set, graph, config) -> set[Violation]`; `PolicyEvaluator.new_violations(policy_set, base: DependencyGraph, head: DependencyGraph, config) -> list[Violation]` sorted by (severity desc, source, target). Rule ids: `deny:<src>-><dst>`, `deny:<src>->>`, `package:<src>-><pkg>`, `closed:<layer>`, `builtin:cycle`, `builtin:coupling`.
+- Consumes: `DependencyGraph` (Task 5), `Config` and `PolicyIssue` (Task 3).
+- Produces: AST (frozen dataclasses, `ast.py`): `LayerDecl(name, patterns: tuple[str,...], line)`, `AllowRule(source, target, line)`, `DenyRule(source, target: str, target_is_package: bool, transitive: bool, severity: str | None, line)`, `PolicyFile(path, statements: tuple, issues: tuple[PolicyIssue,...])`; `PolicySet(layers: dict[str, LayerDecl], allows: frozenset[tuple[str,str]], denies: tuple[DenyRule,...], issues: tuple[PolicyIssue,...], layer_order: tuple[str,...])` with `closed_layers() -> frozenset[str]` (layers with any allow) in `policy_set.py`; `Violation(rule_id: str, source: str, target: str, severity: str, line: int | None, message: str, suggested_fix: str)` with `identity() -> tuple`; `assign_layers(files, policy_set) -> tuple[dict[str, str], list[PolicyIssue]]` (first match, Spec 01 §5.2, globs via a `**`-aware matcher in `layers.py`; W001 issues for overlapping layers); `PolicyEvaluator.violations(policy_set, graph, config) -> set[Violation]`; `PolicyEvaluator.new_violations(policy_set, base: DependencyGraph, head: DependencyGraph, config) -> list[Violation]` sorted by (severity desc, source, target). Rule ids: `deny:<src>-><dst>`, `deny:<src>->>`, `package:<src>-><pkg>`, `closed:<layer>`, `builtin:cycle`, `builtin:coupling`.
 
-- [ ] **Step 1: Write failing tests:** Spec 01 acceptance tests 2 and 3 as unit tests on hand-built graphs; same-layer edge never violates; unlayered file ignored; deny beats allow; package deny; `builtin:cycle` only when the component cycle is new; `builtin:coupling` only when the threshold is newly crossed; a graph with a self-import and a 3-file cycle terminates; `test_transitive_deny_new_pair_beside_old_path_flagged` (an a→…→b path already exists through other files, and a new edge creates a path from a different a-file); `test_barrel_file_edges_ignored_for_cycles`; `test_overlapping_layers_W001_first_match_used`.
+- [ ] **Step 1: Write failing tests** (each builds its `PolicySet` directly in Python; no parser yet, D-095): `test_closed_layers`; Spec 01 acceptance tests 2 and 3 as unit tests on hand-built graphs; same-layer edge never violates; unlayered file ignored; deny beats allow; package deny; `builtin:cycle` only when the component cycle is new; `builtin:coupling` only when the threshold is newly crossed; a graph with a self-import and a 3-file cycle terminates; `test_transitive_deny_new_pair_beside_old_path_flagged` (an a→…→b path already exists through other files, and a new edge creates a path from a different a-file); `test_barrel_file_edges_ignored_for_cycles`; `test_overlapping_layers_W001_first_match_used`.
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat(policy): evaluator with only-new violations, transitive deny and built-in rules`
 
-### Task 9: Change Impact Score
+### Task 7: Change Impact Score
 
 Package: ms-core · Owner: Momin · Implements: D-064, FR5.3
 
@@ -179,6 +144,42 @@ Package: ms-core · Owner: Momin · Implements: D-064, FR5.3
 
 - [ ] **Step 1: Write failing tests:** chain `a→b→c`, change `c` → direct 1 (`b`), indirect 1 (`a`), score `2/2 = 1.0`; isolated change → 0.0; all files changed → 0.0 (denominator 0); cycle terminates; `test_deleted_file_dependents_from_base_graph`.
 - [ ] **Step 2–4:** FAIL → implement → PASS. **Step 5: Commit** `feat(architecture): Change Impact Score`
+
+### Task 8: APL lexer and parser (E001)
+
+Package: ms-core · Owner: Momin · Implements: D-093, D-182, D-193, FR8.2, FR16.6
+
+**Files:**
+- Create: `ms_core/domain/policy/parser.py`, `tests/domain/policy/test_parser.py`
+
+**Interfaces:**
+- Consumes: AST dataclasses (Task 6), `PolicyIssue` (Task 3).
+- Produces:
+  - `parse_apl(text: str, path: str) -> PolicyFile` — never raises on bad input; each bad line yields one E001 and parsing continues with the next line.
+
+- [ ] **Step 1: Write failing tests:** `test_parses_mockup_m8_valid_lines` (lines 3–11 of the M8 mockup → 4 LayerDecl, 2 AllowRule, 1 DenyRule with severity `critical`); `test_invalid_severity_is_E001` (`deny edge -> package "pg" severity urgent` → issue E001 line 1 message `invalid severity 'urgent' — expected low, medium, high or critical`); `test_transitive_allow_is_E001`; `test_multi_pattern_layer` (`layer core = "a/**", "b/**"`); `test_comments_blank_lines_crlf_and_no_final_newline` (same AST for LF and CRLF, last line without `\n`); `test_unterminated_string_E001`.
+- [ ] **Step 2: Run** → FAIL.
+- [ ] **Step 3: Implement** a hand-written tokenizer per line (tokens: NAME, STRING, ARROW `->`, TARROW `->>`, EQUALS, COMMA, keywords) and a recursive-descent statement parser (D-093) following Spec 01 §5.1.
+- [ ] **Step 4: Run** → PASS.
+- [ ] **Step 5: Commit** `feat(policy): APL tokenizer and recursive-descent parser`
+
+### Task 9: Policy set and semantic checks (E002–E004)
+
+Package: ms-core · Owner: Momin · Implements: D-094, D-182, D-246, FR8.2
+
+**Files:**
+- Modify: `ms_core/domain/policy/policy_set.py` (add `build_policy_set`)
+- Create: `tests/domain/policy/test_semantics.py`
+
+**Interfaces:**
+- Consumes: `parse_apl` (Task 8); `PolicySet` and AST (Task 6).
+- Produces: `build_policy_set(files: list[PolicyFile], default_deny_severity: str) -> PolicySet`. Deny rules without severity get the default. A `PolicySet` with any issue is still returned; evaluation uses only error-free statements.
+
+- [ ] **Step 1: Write failing tests:** `test_conflict_E002_points_to_other_line` (M8 lines 11 and 12 → E002 at line 12, message contains `(see line 11)`); `test_undeclared_layer_E003` (M8 line 13 → `undeclared layer 'cache'`); `test_duplicate_layer_across_files_E004` (two files → message names the other file and line); `test_default_severity_applied`.
+- [ ] **Step 2: Run** → FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** → PASS; also run the full M8 text through parse + build and assert exactly the three issues E001@14, E002@12, E003@13 (Spec 01 acceptance test 1).
+- [ ] **Step 5: Commit** `feat(policy): policy set with E002–E004 semantic checks`
 
 ### Task 10: ValidatePolicy use case and `msentinel policy check`
 
@@ -202,7 +203,7 @@ Package: ms-core (use case) and ms-cli · Owner: Momin (analyze, exit codes) wit
 - Create: `ms_core/usecases/analyze_change.py` (architecture subset: `AnalyzeChange.execute(default_branch: str, head: str, context: AnalysisContext) -> ArchitectureResult`), `ms_cli/analyze_cmd.py`, `backend/ms-cli/tests/test_analyze_cmd.py`
 
 **Interfaces:**
-- Consumes: Tasks 2, 5, 7, 8, 9.
+- Consumes: Tasks 2, 3, 5, 6, 7, 8, 9.
 - Produces: `ArchitectureResult(base: str, head: str, new_violations: list[Violation], change_impact: ChangeImpact, config_issues: list[PolicyIssue], policy_files_changed: bool, changed_files: list[ChangedFile])`. Config and policies are read at the merge base (FR12.15); changed config/policy files are validated at head and reported, not applied (FR12.16). Plan 02 extends this result; keep the class name.
 - CLI behaviour per Spec 01 §11 for: `--base`, `origin/HEAD` lookup, shallow refusal (exit 2), uncommitted warning on stderr, "no changes to analyse" (exit 0), exit 1 when any new violation.
 

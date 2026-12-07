@@ -106,7 +106,7 @@ class GitCliAdapter:
         return self._text("rev-parse", "--is-shallow-repository") == "true"
 
     def has_uncommitted_changes(self) -> bool:
-        return self._run("status", "--porcelain", "-z") != b""
+        return self._run("status", "--porcelain", "-z", "--untracked-files=no") != b""
 
     def first_parent_commits(self, since: str | None, until: str) -> list[CommitInfo]:
         rng = f"{since}..{until}" if since else until

@@ -91,6 +91,15 @@ def test_has_uncommitted_changes(git_repo: GitRepo) -> None:
     assert git.has_uncommitted_changes() is True
 
 
+def test_untracked_files_are_not_uncommitted_changes(git_repo: GitRepo) -> None:
+    git_repo.commit({"a.py": "1\n"})
+    git = GitCliAdapter(git_repo.path)
+    (git_repo.path / "run.log").write_text("log\n")
+    assert git.has_uncommitted_changes() is False
+    git_repo.git("add", "run.log")
+    assert git.has_uncommitted_changes() is True
+
+
 def test_first_parent_commits_order(git_repo: GitRepo) -> None:
     c1 = git_repo.commit({"a.py": "1\n"}, msg="one", when="2024-01-01T00:00:00+00:00")
     git_repo.git("checkout", "-q", "-b", "side")

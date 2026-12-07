@@ -7,45 +7,7 @@ from pathlib import Path
 import pytest
 
 from ms_cli.main import main
-from tests.conftest import Repo
-
-POLICY = (
-    'layer api = "src/api/**"\n'
-    'layer service = "src/services/**"\n'
-    'layer data = "src/data/**"\n'
-    "allow api -> service\n"
-)
-CONFIG = "policies:\n  - policies/architecture.apl\n"
-
-
-@pytest.fixture
-def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
-    """A clone of an upstream repository, so ``origin/HEAD`` is set, on branch ``feature``."""
-    upstream = Repo(tmp_path / "upstream")
-    upstream.path.mkdir()
-    subprocess.run(["git", "init", "-q", "-b", "main", str(upstream.path)], check=True)
-    upstream.git("config", "user.name", "a")
-    upstream.git("config", "user.email", "a@x")
-    upstream.git("config", "receive.denyCurrentBranch", "updateInstead")
-    upstream.commit(
-        {
-            "ms-config.yaml": CONFIG,
-            "policies/architecture.apl": POLICY,
-            "src/api/x.py": "from src.services import s\n",
-            "src/services/s.py": "",
-            "src/data/y.py": "",
-            "README.md": "demo\n",
-        },
-        "initial",
-    )
-    clone = tmp_path / "work"
-    subprocess.run(["git", "clone", "-q", str(upstream.path), str(clone)], check=True)
-    repo = Repo(clone)
-    repo.git("config", "user.name", "a")
-    repo.git("config", "user.email", "a@x")
-    repo.git("checkout", "-q", "-b", "feature")
-    monkeypatch.chdir(clone)
-    return repo
+from tests.conftest import CONFIG, POLICY, Repo
 
 
 def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:

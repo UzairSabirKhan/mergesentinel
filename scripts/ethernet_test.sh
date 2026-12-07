@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Ethernet Test rehearsal (D-080, REL-7, FR16.9): install and run msentinel with no network.
+#
+# Before running: unplug the network cable and turn Wi-Fi off on the defense machine.
+# Usage: scripts/ethernet_test.sh <wheelhouse-dir> <repository-to-analyse> [policy-file]
+# Every command and its exit code are written to a log file in $LOG_DIR (default: $HOME),
+# outside the repository, to keep as evidence.
+# `msentinel retrain` is added to this rehearsal when Plan 03 lands.
+set -u
+
+WHEELHOUSE=${1:?usage: ethernet_test.sh <wheelhouse-dir> <repository> [policy-file]}
+REPO=${2:?usage: ethernet_test.sh <wheelhouse-dir> <repository> [policy-file]}
+POLICY=${3:-policies/architecture.apl}
+PYTHON=${PYTHON:-python3.14}
+VENV=$(mktemp -d)/ms-offline
+LOG="${LOG_DIR:-$HOME}/ethernet_test_$(date +%Y%m%d_%H%M%S).log"
+
+record() {
+    echo "\$ $*" | tee -a "$LOG"
+    "$@" 2>&1 | tee -a "$LOG"
+    local code=${PIPESTATUS[0]}
+    echo "exit: $code" | tee -a "$LOG"
+    echo | tee -a "$LOG"
+    return "$code"
+}
+
+echo "Ethernet Test rehearsal $(date -Iseconds) on $(uname -srm)" | tee "$LOG"
+
+echo "1. Confirm the machine is offline" | tee -a "$LOG"
+if "$PYTHON" -c 'import socket; socket.create_connection(("1.1.1.1", 53), timeout=3)' 2>/dev/null; then
+    echo "ABORT: the network is reachable; disconnect it first." | tee -a "$LOG"
+    exit 2
+fi
+echo "offline: confirmed" | tee -a "$LOG"
+
+echo "2. Install from the wheelhouse only" | tee -a "$LOG"
+record "$PYTHON" -m venv "$VENV" || exit 2
+record "$VENV/bin/pip" install --no-index --find-links "$WHEELHOUSE" ms-cli || exit 2
+record "$VENV/bin/msentinel" --version
+
+cd "$REPO" || exit 2
+echo "3. Validate the policy file (expect exit 0 valid, 1 errors)" | tee -a "$LOG"
+record "$VENV/bin/msentinel" policy check "$POLICY"
+
+echo "4. Analyse the current branch (expect exit 0 or 1, never 2)" | tee -a "$LOG"
+record "$VENV/bin/msentinel" analyze
+
+echo "Log written to $LOG"

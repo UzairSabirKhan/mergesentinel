@@ -13,7 +13,9 @@
 ## Global Constraints
 
 - Python `>=3.14,<3.15`; every runtime dependency pinned with `==`.
-- `ms_core` imports none of: `socket`, `ssl`, `http`, `urllib`, `requests`, `httpx`, `aiohttp`, `ftplib`, `smtplib`, `xmlrpc`, `asyncio` streams. Enforced by `tests/test_no_network_imports.py`.
+- Packages: `backend/ms-core` (network imports forbidden) and `backend/ms-cli` (network imports forbidden). Every task below names its package, owner, and the FR / D-rows it implements (skills guide B1).
+- `ms_core` imports none of: `socket`, `ssl`, `http`, `urllib`, `urllib3`, `ftplib`, `smtplib`, `poplib`, `imaplib`, `xmlrpc`, `socketserver`, `requests`, `httpx`, `aiohttp`, `websockets`, `grpc` (Spec 01 §2). Enforced statically by `tests/test_no_network_imports.py` and at runtime by the audit-hook test in Task 12.
+- Python names follow the class diagrams (Spec 01 §3 table). Outputs that users see are sorted, so two runs print the same bytes (REL-5).
 - Supported extensions exactly `.py .js .jsx .ts .tsx`; grammar mapping py→python, js/jsx→javascript, ts→typescript, tsx→tsx (D-165).
 - Exit codes 0 / 1 / 2 as in Spec 01 §2.
 - Severity vocabulary exactly `low`, `medium`, `high`, `critical`.
@@ -31,8 +33,10 @@
 
 ### Task 1: Monorepo scaffold, ms-core package, network guard
 
+Package: both · Owner: Momin (Module 9 FE-1) · Implements: D-195, D-081, CON-3, CON-5
+
 **Files:**
-- Create: `backend/ms-core/pyproject.toml`, `backend/ms-core/src/ms_core/__init__.py`, `backend/ms-core/tests/test_no_network_imports.py`, `backend/ms-cli/pyproject.toml`, `backend/ms-cli/src/ms_cli/__init__.py`, `.gitignore`, `README.md`, `Makefile`
+- Create: `backend/ms-core/pyproject.toml`, `backend/ms-core/src/ms_core/__init__.py`, `backend/ms-core/tests/test_no_network_imports.py`, `backend/ms-cli/pyproject.toml`, `backend/ms-cli/src/ms_cli/__init__.py`, `Makefile`, `.github/workflows/ci.yml` (ubuntu-24.04, Python 3.14 via `astral-sh/setup-uv`, runs `make test`)
 
 **Interfaces:**
 - Produces: package `ms_core` (version `0.1.0`), package `ms_cli` with console script `msentinel = ms_cli.main:main`; `make test` runs pytest for both packages.
@@ -45,8 +49,10 @@
 
 ### Task 2: GitRepositoryPort and the git CLI adapter
 
+Package: ms-core · Owner: Momin (shared port; Uzair reviews `first_parent_commits` for Module 3) · Implements: D-116, D-117, D-184, D-200, CON-8, FR16.8, FR16.10, FR16.11
+
 **Files:**
-- Create: `ms_core/ports/git.py`, `ms_core/adapters/git_cli.py`, `tests/conftest.py` (fixture `git_repo(tmp_path)` that builds a repo with helper `commit(files: dict[str,str], msg, author="a <a@x>") -> sha`), `tests/adapters/test_git_cli.py`
+- Create: `ms_core/ports/git.py`, `ms_core/adapters/git_cli.py`, `tests/conftest.py` (fixture `git_repo(tmp_path)` that builds a repo with helper `commit(files: dict[str, str | None], msg, author="a <a@x>", when="2024-01-01T00:00:00+00:00") -> sha`; `None` deletes a file; author and committer dates both set from `when`, so runs are reproducible), `tests/adapters/test_git_cli.py`
 
 **Interfaces:**
 - Produces (`ports/git.py`, a `typing.Protocol` named `GitRepositoryPort`):
@@ -55,18 +61,21 @@
   - `resolve(rev: str) -> str` (full SHA)
   - `list_files(rev: str) -> list[str]` (repo-relative, `/` separators)
   - `read_file(rev: str, path: str) -> bytes`
+  - `read_files(rev: str, paths: list[str]) -> dict[str, bytes]` (one `git cat-file --batch` process; Spec 01 §6)
   - `changed_files(base: str, head: str) -> list[ChangedFile]` where `ChangedFile(path: str, old_path: str | None, added: int, deleted: int, status: str)`
   - `is_shallow() -> bool`; `has_uncommitted_changes() -> bool`
   - `first_parent_commits(since: str | None, until: str) -> list[CommitInfo]` where `CommitInfo(sha, parents: tuple[str,...], author_name, author_email, authored_at: datetime, message)`
-- `GitCliAdapter(repo_path: Path)` implements it with `subprocess.run(["git","-C",...], check=True, capture_output=True)`; uses `-c core.quotepath=off`; numstat `-` for binary counts as 0.
+- `GitCliAdapter(repo_path: Path)` implements it with `subprocess.run(["git","-C",...], check=True, capture_output=True)`; uses NUL-separated output (`-z`) for every path list, so spaces and non-ASCII names are safe; numstat `-` for binary counts as 0.
 
-- [ ] **Step 1: Write failing tests:** `test_list_and_read_file` (commit `{"a/b.py":"x=1\n"}` → `list_files(sha)==["a/b.py"]`, `read_file(sha,"a/b.py")==b"x=1\n"`); `test_changed_files_numstat` (second commit edits one line, adds a file → statuses `M`,`A`, counts 1/1 and 2/0); `test_merge_base`; `test_is_shallow_false_then_true` (clone with `--depth 1` → True); `test_default_branch_unknown_raises`; `test_first_parent_commits_order` (oldest first, skips second-parent commits of a merge).
+- [ ] **Step 1: Write failing tests:** `test_list_and_read_file` (commit `{"a/b.py":"x=1\n"}` → `list_files(sha)==["a/b.py"]`, `read_file(sha,"a/b.py")==b"x=1\n"`); `test_changed_files_numstat` (second commit edits one line, adds a file → statuses `M`,`A`, counts 1/1 and 2/0); `test_merge_base`; `test_is_shallow_false_then_true` (clone with `--depth 1` → True); `test_default_branch_unknown_raises`; `test_first_parent_commits_order` (oldest first, skips second-parent commits of a merge); `test_read_files_batch_equals_read_file` (100 files, including one named `a b/é.py`).
 - [ ] **Step 2: Run** `pytest tests/adapters/test_git_cli.py -q` → FAIL.
 - [ ] **Step 3: Implement** the protocol, dataclasses (frozen) and adapter.
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(core): read-only git port and CLI adapter`
 
 ### Task 3: APL lexer and parser (E001)
+
+Package: ms-core · Owner: Momin · Implements: D-093, D-182, D-193, FR8.2, FR16.6
 
 **Files:**
 - Create: `ms_core/domain/policy/ast.py`, `ms_core/domain/policy/parser.py`, `ms_core/domain/policy/errors.py`, `tests/domain/policy/test_parser.py`
@@ -85,6 +94,8 @@
 
 ### Task 4: Policy set and semantic checks (E002–E004)
 
+Package: ms-core · Owner: Momin · Implements: D-094, D-182, D-246, FR8.2
+
 **Files:**
 - Create: `ms_core/domain/policy/policy_set.py`, `tests/domain/policy/test_semantics.py`
 
@@ -100,6 +111,8 @@
 
 ### Task 5: ms-config.yaml loader
 
+Package: ms-core · Owner: Momin (rules keys) with Uzair (risk_bands, teams) · Implements: D-168, D-170, D-255, FR12.12, FR12.13
+
 **Files:**
 - Create: `ms_core/domain/config.py`, `tests/domain/test_config.py`
 
@@ -111,6 +124,8 @@
 - [ ] **Step 5: Commit** `feat(core): ms-config.yaml loader with line-numbered errors`
 
 ### Task 6: Import extraction with Tree-sitter
+
+Package: ms-core · Owner: Momin · Implements: D-060, D-097, D-165, CON-10
 
 **Files:**
 - Create: `ms_core/domain/architecture/imports.py`, `tests/domain/architecture/test_imports.py`
@@ -124,42 +139,50 @@
 
 ### Task 7: Import resolution and the dependency graph
 
+Package: ms-core · Owner: Momin · Implements: D-097, D-104, D-116, D-234
+
 **Files:**
-- Create: `ms_core/domain/architecture/graph.py`, `ms_core/domain/architecture/resolve.py`, `tests/domain/architecture/test_graph.py`
+- Create: `ms_core/domain/architecture/graph.py`, `ms_core/domain/architecture/resolve.py`, `ms_core/domain/architecture/analyzer.py`, `tests/domain/architecture/test_graph.py`
 
 **Interfaces:**
 - Consumes: `extract_imports`, `GitRepositoryPort.list_files/read_file`.
-- Produces: `DependencyGraph` with `files: frozenset[str]`, `edges: frozenset[tuple[str,str]]` (target may be `package:<name>`), `fan_in(f) -> int`, `fan_out(f) -> int` (file targets only), `dependents(f) -> set[str]`; `build_graph(git: GitRepositoryPort, rev: str) -> DependencyGraph`; `resolve_import(importer: str, ref: ImportRef, files: frozenset[str]) -> str` returning a file path or `package:<name>` per Spec 01 §6.
+- Produces: `DependencyGraph` with `files: frozenset[str]`, `edges: frozenset[tuple[str,str]]` (target may be `package:<name>`), `fan_in(f) -> int`, `fan_out(f) -> int` (file targets only), `dependents(f) -> set[str]`; `ArchitectureAnalyzer.build_graph(git: GitRepositoryPort, rev: str) -> DependencyGraph` (bulk read via `read_files`); `ArchitectureAnalyzer.update_graph(graph: DependencyGraph, git: GitRepositoryPort, rev: str, changed: list[ChangedFile]) -> DependencyGraph` (re-parses only changed files, handles additions, deletions and renames); `resolve_import(importer: str, ref: ImportRef, files: frozenset[str]) -> str` returning a file path or `package:<name>` per Spec 01 §6.
 
-- [ ] **Step 1: Write failing tests:** Python absolute from root and from `src/`; relative `..`; `x.py` preferred over `x/__init__.py`; JS `./a` → `a.ts`, `./dir` → `dir/index.tsx`; bare `@s/p/x` → `package:@s/p`; graph from a fixture repo commit equals the expected edge set.
+- [ ] **Step 1: Write failing tests:** Python absolute from root and from `src/`; relative `..`; `x.py` preferred over `x/__init__.py`; JS `./a` → `a.ts`, `./dir` → `dir/index.tsx`; bare `@s/p/x` → `package:@s/p`; graph from a fixture repo commit equals the expected edge set; `test_full_and_incremental_graph_equal` (replay 20 fixture commits with `update_graph` and compare with `build_graph` at each commit).
 - [ ] **Step 2–4:** run FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat(architecture): import resolution and file dependency graph`
 
 ### Task 8: Policy evaluation — deny, closed layers, transitive deny, built-ins, only-new
+
+Package: ms-core · Owner: Momin · Implements: D-063, D-094, D-122, D-123, D-182, FR12.15, FR16.1
 
 **Files:**
 - Create: `ms_core/domain/policy/layers.py`, `ms_core/domain/policy/evaluator.py`, `ms_core/domain/architecture/builtins.py`, `tests/domain/policy/test_evaluator.py`
 
 **Interfaces:**
 - Consumes: `PolicySet`, `DependencyGraph`, `Config`.
-- Produces: `Violation(rule_id: str, source: str, target: str, severity: str, line: int | None, message: str, suggested_fix: str)` with `identity() -> tuple`; `assign_layers(files, policy_set) -> dict[str, str]` (first match, Spec 01 §5.2, globs via a `**`-aware matcher in `layers.py`); `PolicyEvaluator.violations(policy_set, graph, config) -> set[Violation]`; `PolicyEvaluator.new_violations(policy_set, base: DependencyGraph, head: DependencyGraph, config) -> list[Violation]` sorted by (severity desc, source, target). Rule ids: `deny:<src>-><dst>`, `deny:<src>->>`, `package:<src>-><pkg>`, `closed:<layer>`, `builtin:cycle`, `builtin:coupling`.
+- Produces: `Violation(rule_id: str, source: str, target: str, severity: str, line: int | None, message: str, suggested_fix: str)` with `identity() -> tuple`; `assign_layers(files, policy_set) -> tuple[dict[str, str], list[PolicyIssue]]` (first match, Spec 01 §5.2, globs via a `**`-aware matcher in `layers.py`; W001 issues for overlapping layers); `PolicyEvaluator.violations(policy_set, graph, config) -> set[Violation]`; `PolicyEvaluator.new_violations(policy_set, base: DependencyGraph, head: DependencyGraph, config) -> list[Violation]` sorted by (severity desc, source, target). Rule ids: `deny:<src>-><dst>`, `deny:<src>->>`, `package:<src>-><pkg>`, `closed:<layer>`, `builtin:cycle`, `builtin:coupling`.
 
-- [ ] **Step 1: Write failing tests:** Spec 01 acceptance tests 2 and 3 as unit tests on hand-built graphs; same-layer edge never violates; unlayered file ignored; deny beats allow; package deny; `builtin:cycle` only when the component cycle is new; `builtin:coupling` only when the threshold is newly crossed; a graph with a self-import and a 3-file cycle terminates.
+- [ ] **Step 1: Write failing tests:** Spec 01 acceptance tests 2 and 3 as unit tests on hand-built graphs; same-layer edge never violates; unlayered file ignored; deny beats allow; package deny; `builtin:cycle` only when the component cycle is new; `builtin:coupling` only when the threshold is newly crossed; a graph with a self-import and a 3-file cycle terminates; `test_transitive_deny_new_pair_beside_old_path_flagged` (an a→…→b path already exists through other files, and a new edge creates a path from a different a-file); `test_barrel_file_edges_ignored_for_cycles`; `test_overlapping_layers_W001_first_match_used`.
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat(policy): evaluator with only-new violations, transitive deny and built-in rules`
 
 ### Task 9: Change Impact Score
 
+Package: ms-core · Owner: Momin · Implements: D-064, FR5.3
+
 **Files:**
 - Create: `ms_core/domain/architecture/impact.py`, `tests/domain/architecture/test_impact.py`
 
 **Interfaces:**
-- Produces: `ChangeImpact(score: float, direct: int, indirect: int, modules: int)`; `change_impact(graph: DependencyGraph, changed: set[str]) -> ChangeImpact` per Spec 01 §6.
+- Produces: `ChangeImpact(score: float, direct: int, indirect: int, modules: int)`; `ArchitectureAnalyzer.change_impact(base: DependencyGraph, head: DependencyGraph, changed: list[ChangedFile]) -> ChangeImpact` per Spec 01 §6 (deleted files use the base graph).
 
-- [ ] **Step 1: Write failing tests:** chain `a→b→c`, change `c` → direct 1 (`b`), indirect 1 (`a`), score `2/2 = 1.0`; isolated change → 0.0; all files changed → 0.0 (denominator 0); cycle terminates.
+- [ ] **Step 1: Write failing tests:** chain `a→b→c`, change `c` → direct 1 (`b`), indirect 1 (`a`), score `2/2 = 1.0`; isolated change → 0.0; all files changed → 0.0 (denominator 0); cycle terminates; `test_deleted_file_dependents_from_base_graph`.
 - [ ] **Step 2–4:** FAIL → implement → PASS. **Step 5: Commit** `feat(architecture): Change Impact Score`
 
 ### Task 10: ValidatePolicy use case and `msentinel policy check`
+
+Package: ms-core (use case) and ms-cli · Owner: Momin · Implements: D-125, D-184, D-246, FR16.6, FR8.2
 
 **Files:**
 - Create: `ms_core/usecases/validate_policy.py`, `ms_cli/main.py`, `tests/usecases/test_validate_policy.py`, `backend/ms-cli/tests/test_policy_check.py`
@@ -173,6 +196,8 @@
 
 ### Task 11: `msentinel analyze` (architecture part)
 
+Package: ms-core (use case) and ms-cli · Owner: Momin (analyze, exit codes) with Uzair (shallow-clone refusal, Module 9 FE-6) · Implements: D-117, D-169, D-184, D-247, FR12.2, FR12.12, FR12.13, FR12.15, FR12.16, FR16.1, FR16.5, FR16.8, FR16.10, FR16.11
+
 **Files:**
 - Create: `ms_core/usecases/analyze_change.py` (architecture subset: `AnalyzeChange.execute(default_branch: str, head: str, context: AnalysisContext) -> ArchitectureResult`), `ms_cli/analyze_cmd.py`, `backend/ms-cli/tests/test_analyze_cmd.py`
 
@@ -181,15 +206,17 @@
 - Produces: `ArchitectureResult(base: str, head: str, new_violations: list[Violation], change_impact: ChangeImpact, config_issues: list[PolicyIssue], policy_files_changed: bool, changed_files: list[ChangedFile])`. Config and policies are read at the merge base (FR12.15); changed config/policy files are validated at head and reported, not applied (FR12.16). Plan 02 extends this result; keep the class name.
 - CLI behaviour per Spec 01 §11 for: `--base`, `origin/HEAD` lookup, shallow refusal (exit 2), uncommitted warning on stderr, "no changes to analyse" (exit 0), exit 1 when any new violation.
 
-- [ ] **Step 1: Write failing tests:** fixture repo with `origin/HEAD` set via a local bare remote: branch adding `api→data` under `allow api -> service` → stdout lists `closed:api src/api/x.py -> src/data/y.py`, exit 1; same repo, branch with no supported-file changes → exit 0; shallow clone → exit 2 with `shallow`; no `origin/HEAD` and no `--base` → exit 2 with `default branch unknown; pass --base`; PR that edits `policies/architecture.apl` → output contains `Policy files changed in this PR; current policies were applied`; running twice → identical stdout (REL-5).
+- [ ] **Step 1: Write failing tests:** fixture repo with `origin/HEAD` set via a local bare remote: branch adding `api→data` under `allow api -> service` → stdout lists `closed:api src/api/x.py -> src/data/y.py`, exit 1; same repo, branch with no supported-file changes → exit 0; shallow clone → exit 2 with `shallow`; no `origin/HEAD` and no `--base` → exit 2 with `default branch unknown; pass --base`; PR that edits `policies/architecture.apl` → output contains `Policy files changed in this PR; current policies were applied`; `ms-config.yaml` listing a missing policy file → C003 reported and built-in rules still run; running twice → identical stdout (REL-5).
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat(cli): msentinel analyze — architecture engine end to end`
 
 ### Task 12: Offline check
 
-**Files:**
-- Create: `scripts/ethernet_test.sh`, `backend/ms-cli/tests/test_offline.py`
+Package: ms-cli · Owner: Momin and Uzair (Ethernet Test rehearsal) · Implements: REL-7, FR16.9, CON-3, D-080
 
-- [ ] **Step 1: Write the test** `test_analyze_runs_without_network`: run the CLI in a subprocess under `unshare -rn` (user + network namespace, no interfaces) when available, else skip with reason; assert exit code in {0,1} on the fixture.
-- [ ] **Step 2: Run** → PASS (or SKIP with reason on hosts without unprivileged namespaces).
-- [ ] **Step 3: Commit** `test: offline analyze check (REL-7)`
+**Files:**
+- Create: `scripts/ethernet_test.sh` (manual rehearsal steps for the defense machine), `backend/ms-cli/tests/test_offline.py`
+
+- [ ] **Step 1: Write the test** `test_commands_open_no_socket`: run `msentinel analyze` and `msentinel policy check` in a subprocess started with `python -c` that first installs `sys.addaudithook` raising on any event starting with `socket.`, then calls `ms_cli.main.main(argv)`; assert exit codes in {0, 1} and no `socket` event in stderr. Add `test_analyze_runs_in_network_namespace`, which uses `unshare -rn` when available and skips with a reason otherwise.
+- [ ] **Step 2: Run** → PASS (the namespace test may SKIP with its reason).
+- [ ] **Step 3: Commit** `test: offline guarantees for analyze and policy check (REL-7)`

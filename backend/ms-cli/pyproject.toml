@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ms-cli"
+version = "0.1.0"
+description = "MergeSentinel local CLI (msentinel)"
+requires-python = ">=3.14,<3.15"
+dependencies = ["ms-core==0.1.0"]
+
+[project.scripts]
+msentinel = "ms_cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ms_cli"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

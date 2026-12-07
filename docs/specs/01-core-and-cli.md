@@ -129,7 +129,7 @@ E001–E003 match mockup M8. `->>` in an `allow` rule is an E001 syntax error (`
 
 ### Built-in rules (D-122)
 
-- `builtin:cycle`: a cycle between components that exists at head and not at base. **ACCEPTED:** a component is the directory containing the file. Severity `high` **ACCEPTED**. Edges whose source is a package barrel file (`__init__.py`, `index.js/.jsx/.ts/.tsx`) are left out of cycle detection: a parent package that re-exports its subpackages forms a directory cycle in most Python projects and would inflate the false-alarm rate measured for BO-2 (D-183). **CHANGED — re-confirm.**
+- `builtin:cycle`: a cycle between components that exists at head and not at base. **ACCEPTED:** a component is the directory containing the file. Severity `high` **ACCEPTED**. Edges whose source is a package barrel file (`__init__.py`, `index.js/.jsx/.ts/.tsx`) are left out of cycle detection: a parent package that re-exports its subpackages forms a directory cycle in most Python projects and would inflate the false-alarm rate measured for BO-2 (D-183). **ACCEPTED (changed in review, confirmed 2026-12-07).**
 - `builtin:coupling`: a file whose fan-in or fan-out exceeds the configured limit at head and did not at base. Severity `medium` **ACCEPTED**.
 
 ### Change Impact Score (D-064, FR5.3)

@@ -134,7 +134,23 @@ or timeout gives the feature value 0 and is counted in the manifest, never a cra
 
 ### 5.4 Labelling
 
-`ChangeLabeller` per §3. Blamed commits are mapped to units through a commit → unit index
+`ChangeLabeller` per §3, with these calls (marked **[call]**, made from D-082/D-099/D-117; check
+them while reading):
+- **[call] A fix is an integration unit, not a branch commit.** Its message is matched on one
+  line: squash and rebase units use the subject; merge units use the pull-request title line of
+  the body (GitHub's default "Merge pull request #N from …" subject is ignored, because the
+  branch name would trigger keywords). Keywords and exclusions are checked on that same line, so
+  a squashed "* docs" bullet cannot exclude a real fix. The fix is dated at its merge; blame
+  runs at the unit's first parent over the lines the unit's diff deleted or changed.
+- **[call] Only supported files are blamed and counted** (`.py .js .jsx .ts .tsx`, D-165); test
+  files inside them are kept. The < 3 non-blank changed lines rule (D-043) is applied to the
+  introducing unit's changes in supported files.
+- **[call] Rows:** units that touch no supported file are not rows (no features to learn from);
+  in live scoring such a change gets no risk score and the report says "no supported files
+  changed" (Plan 03). Units authored by bots (`[bot]` in the name, or `dependabot`, `renovate`)
+  are not rows (D-109 bot filter) but stay in other authors' history counts.
+
+Blamed commits are mapped to units through a commit → unit index
 (a merge unit owns every commit in `merge^1..merge^2`). Each positive records which strategy
 fired and the fix that caused it. Output per unit: `label ∈ {0,1}`, `confidence ∈ {high, low,
 none}`, the first fix date. The labelling time limit per fix is left to the builder.
@@ -186,7 +202,8 @@ reason if uncalibrated), `manifest.json`, into a new version directory, then swi
 pointer with an atomic rename (D-217). Manifest (D-109): repository URL, snapshot SHA and date,
 W, T (evaluation), tool and library versions, all settings above, seed, feature-schema version,
 unit counts by type, rebase fraction, positives by confidence, unmapped fraction, positive rate
-per split, jscpd failures, timings.
+per split, jscpd failures. **[call]** Timings go in a separate `run.json`, so the model,
+calibration and manifest files can be byte-identical across rebuilds (REL-5).
 
 ### 5.9 Bundled baseline
 
@@ -204,10 +221,24 @@ httpx is never in it (D-185). Rebuilding with the same snapshots gives byte-iden
   test period) (D-110);
 - size-only (logistic regression on log(1 + lines added + deleted)) and majority-class (D-115).
 
-Metrics: ROC-AUC, PR-AUC with the positive rate, precision, recall, F1 at the validation-chosen
-threshold, and an effort-aware metric (proposed: recall at 20% of changed lines inspected; slice
-per D-115 "after the pilot"); per repository and averaged; split into time slices (proposed: 3);
-on all labels and on high-confidence labels only (D-100). Calibration: reliability curve with 10
+Metrics: ROC-AUC, PR-AUC with the positive rate, precision, recall, F1, and an effort-aware
+metric; per repository and averaged; by time slice; on all labels and on high-confidence labels.
+Calls:
+- **[call] Threshold:** the one that maximises F1 on the validation window (D-107: chosen on
+  validation only).
+- **[call] Effort-aware:** recall at 20% of changed lines, changes ranked by predicted
+  probability (the order the product shows); the size-normalised (Kamei-style) ranking is also
+  reported as a second column so neither choice hides the other.
+- **[call] Time slices:** 3 equal-count slices of the test period (D-110 "after the pilot"; the
+  pilot may justify fewer).
+- **[call] High-confidence (D-100):** the same model, evaluated on the test period with
+  low-confidence positives removed; not retrained. Reported only if at least 10 positives remain.
+- **[call] Leave-one-repository-out:** the other three repositories contribute all their
+  labelled data (production split). Different repositories share no history, so calendar overlap
+  is not leakage.
+- **[call] A repository that fails 30/10 in the evaluation split, or has fewer than 10 test
+  positives, is left out of the average and reported with its counts and the reason;** the
+  average states how many repositories it covers. Minimums are never relaxed for evaluation. Calibration: reliability curve with 10
 bins and Brier score on the test period. W sensitivity: rerun at the pilot's alternative W.
 Everything is written to `evaluation/outputs/` as CSV and PNG; nothing is typed by hand.
 

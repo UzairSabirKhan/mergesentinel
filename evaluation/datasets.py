@@ -91,9 +91,13 @@ if __name__ == "__main__":
     import sys
     import time
 
-    for repo in sys.argv[1:]:
+    args = sys.argv[1:]
+    window = 365
+    if args[:1] == ["--window"]:
+        window, args = int(args[1]), args[2:]
+    for repo in args:
         start = time.perf_counter()
-        data = repository_dataset(repo)
+        data = repository_dataset(repo, window)
         positives = sum(r.label for r in data.rows)
         seconds = time.perf_counter() - start
         print(f"{repo}: {len(data.rows)} rows, {positives} positives, {seconds:.0f} s", flush=True)

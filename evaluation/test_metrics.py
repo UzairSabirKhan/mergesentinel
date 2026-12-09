@@ -59,3 +59,40 @@ def test_recall_at_effort_orders_by_probability_and_density() -> None:
     # By risk density (p / size): 0.03 (#3), 0.08 (#2), 0.009 (#1), 0.00125 (#4) →
     # #2 then #3 fit in 20 lines: one of two positives found.
     assert recall_at_effort(y, p, size, effort=0.2, density=True) == 0.5
+
+
+def _rows(labels_conf: list[tuple[int, str]]):
+    from datetime import datetime, timedelta
+
+    from ms_core.domain.debt.measure import RawDeltas
+    from ms_core.domain.risk.dataset import Row
+    from ms_core.domain.risk.features import FeatureVector
+
+    start = datetime.fromisoformat("2020-01-01T00:00:00+00:00")
+    return [
+        Row(
+            f"u{i}",
+            start + timedelta(days=i),
+            FeatureVector((0.0,) * 13),
+            label,
+            conf,
+            RawDeltas(0.0, 0.0, 0.0, False),
+        )  # fmt: skip
+        for i, (label, conf) in enumerate(labels_conf)
+    ]
+
+
+def test_time_slices_equal_count_in_time_order() -> None:
+    from evaluation.evaluate import time_slices
+
+    rows = _rows([(0, "none")] * 10)
+    slices = time_slices(rows, 3)
+    assert [len(s) for s in slices] == [4, 3, 3]
+    assert [r.unit for s in slices for r in s] == [r.unit for r in rows]
+
+
+def test_high_confidence_keeps_negatives_and_high_positives() -> None:
+    from evaluation.evaluate import high_confidence_indices
+
+    rows = _rows([(0, "none"), (1, "low"), (1, "high"), (0, "none")])
+    assert high_confidence_indices(rows) == [0, 2, 3]

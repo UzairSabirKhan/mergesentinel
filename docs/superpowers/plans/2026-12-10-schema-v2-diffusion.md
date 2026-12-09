@@ -43,7 +43,7 @@ Each line is pinned by a test in Task 1.
 
 - [ ] **Step 1: Update the schema test, and write the diffusion tests**
 
-`test_schema_names_and_order` asserts `FEATURE_SCHEMA_VERSION == "v2"`, the 16 names in order, and `V1_FEATURE_NAMES == FEATURE_NAMES[:13]`. Then, with `ChangedFile(path, status, added, deleted, old_path)` values:
+`test_schema_names_and_order` asserts `FEATURE_SCHEMA_VERSION == "v2"`, the 16 names in order, and `V1_FEATURE_NAMES == FEATURE_NAMES[:13]`. Then, with `ChangedFile` built by keyword (`path`, `old_path`, `added`, `deleted`, `status`):
 - `test_diffusion_counts_subsystems_and_directories`: `lib/a.js` (3, 1), `lib/router/b.js` (1, 1), `test/c.js` (2, 0), `index.js` (1, 0) → subsystems 3.0 (`lib`, `test`, `.`), directories 4.0 (`lib`, `lib/router`, `test`, `.`).
 - `test_diffusion_entropy_is_raw_base2`: two files with 4 and 4 changed lines → 1.0; four files with equal lines → 2.0; one file → 0.0. `pytest.approx`.
 - `test_diffusion_zero_changed_lines`: two files with (0, 0) → entropy 0.0, directories counted (Review Focus 1).

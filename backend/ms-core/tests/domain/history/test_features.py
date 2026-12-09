@@ -54,12 +54,24 @@ def test_file_means_over_touched_files(git_repo: GitRepo) -> None:
     assert f["file_age_days"] == (5 + 20) / 2
 
 
-def test_units_at_or_after_as_of_ignored(git_repo: GitRepo) -> None:
+def test_only_units_up_to_the_base_count(git_repo: GitRepo) -> None:
     idx = index(history(git_repo))
-    f = idx.features("ann@x", ["a.py"], as_of=at(5))
+    # Scoring the third unit: its base is the second unit, so units 1-2 count (upto=2).
+    f = idx.features("ann@x", ["a.py"], as_of=at(5), upto=2)
     assert f["author_prior_changes"] == 1.0
-    assert f["file_prior_changes"] == 1.0
-    assert f["file_age_days"] == 4.0
+    assert f["file_prior_changes"] == 2.0
+    assert f["file_age_days"] == 0.0
+
+
+def test_same_second_units_split_by_position_not_time(git_repo: GitRepo) -> None:
+    """Rebase merges put several first-parent commits in the same second."""
+    same = at(9).isoformat()
+    git_repo.commit({"a.py": "1\n"}, author="ann <ann@x>", when=same)
+    git_repo.commit({"a.py": "2\n"}, author="ann <ann@x>", when=same)
+    git_repo.commit({"a.py": "3\n"}, author="ann <ann@x>", when=same)
+    idx = index(git_repo)
+    assert idx.features("ann@x", ["a.py"], as_of=at(9), upto=1)["author_prior_changes"] == 1.0
+    assert idx.features("ann@x", ["a.py"], as_of=at(9), upto=2)["file_prior_changes"] == 2.0
 
 
 def test_new_file_has_zero_history(git_repo: GitRepo) -> None:

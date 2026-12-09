@@ -1,0 +1,87 @@
+"""Feature vector schema v1 (Spec 01 §9.1; D-104, D-117, D-240)."""
+
+from ms_core.adapters.git_cli import GitCliAdapter
+from ms_core.domain.architecture.analyzer import ArchitectureAnalyzer
+from ms_core.domain.history.features import HistoryIndex
+from ms_core.domain.history.units import integration_units
+from ms_core.domain.risk.features import FEATURE_NAMES, FEATURE_SCHEMA_VERSION, compute_features
+from tests.conftest import GitRepo
+
+FUNC = "def f(x):\n    if x:\n        return 1\n    return 2\n    pass\n    pass\n"
+
+
+def test_feature_names_v1_order() -> None:
+    assert FEATURE_SCHEMA_VERSION == "v1"
+    assert FEATURE_NAMES == (
+        "lines_added", "lines_deleted", "files_touched", "delta_complexity", "delta_coupling",
+        "delta_duplication", "change_impact", "new_edges", "author_prior_changes",
+        "author_recent_changes", "file_prior_changes", "file_distinct_authors", "file_age_days",
+    )  # fmt: skip
+
+
+def test_compute_features_on_fixture_change(git_repo: GitRepo) -> None:
+    git_repo.commit({"a.py": "import b\n", "b.py": "x = 1\n", "c.py": "y = 2\n"},
+                    author="ann <ann@x>", when="2024-01-01T00:00:00+00:00")  # fmt: skip
+    base = git_repo.commit({"b.py": "x = 2\n"}, author="ann <ann@x>",
+                           when="2024-01-03T00:00:00+00:00")  # fmt: skip
+    head = git_repo.commit(
+        {"a.py": "import b\nimport c\nimport os\n", "b.py": FUNC, "README.md": "hi\n"},
+        author="bob <bob@x>", when="2024-01-05T00:00:00+00:00",
+    )  # fmt: skip
+    git = GitCliAdapter(git_repo.path)
+    analyzer = ArchitectureAnalyzer()
+    units = integration_units(git, head)
+    vector, deltas = compute_features(
+        git, base, head, analyzer.build_graph(git, base), analyzer.build_graph(git, head),
+        git.changed_files(base, head), "bob@x", HistoryIndex.build(git, units),
+        units[1].merged_at, upto=2,
+    )  # fmt: skip
+    assert vector.as_dict() == {
+        "lines_added": 8.0,
+        "lines_deleted": 1.0,
+        "files_touched": 2.0,
+        "delta_complexity": 2.0,
+        "delta_coupling": 1.0,
+        "delta_duplication": 0.0,
+        "change_impact": 0.0,
+        "new_edges": 2.0,
+        "author_prior_changes": 0.0,
+        "author_recent_changes": 0.0,
+        "file_prior_changes": 1.5,
+        "file_distinct_authors": 1.0,
+        "file_age_days": 1.0,
+    }
+    assert deltas.jscpd_failed is False
+
+
+def test_unsupported_files_ignored_in_size(git_repo: GitRepo) -> None:
+    base = git_repo.commit({"a.py": "x = 1\n"})
+    head = git_repo.commit({"notes.md": "a\nb\nc\n"})
+    git = GitCliAdapter(git_repo.path)
+    analyzer = ArchitectureAnalyzer()
+    units = integration_units(git, head)
+    vector, _ = compute_features(
+        git, base, head, analyzer.build_graph(git, base), analyzer.build_graph(git, head),
+        git.changed_files(base, head), "a@x", HistoryIndex.build(git, units),
+        units[0].merged_at, upto=1,
+    )  # fmt: skip
+    assert vector.as_dict()["lines_added"] == 0.0
+    assert vector.as_dict()["files_touched"] == 0.0
+
+
+def test_renamed_file_keeps_its_history_once(git_repo: GitRepo) -> None:
+    body = "".join(f"v{i} = {i}\n" for i in range(30))
+    git_repo.commit({"old.py": body}, author="ann <ann@x>", when="2024-01-01T00:00:00+00:00")
+    base = git_repo.commit({"old.py": body + "w = 1\n"}, author="ann <ann@x>",
+                           when="2024-01-02T00:00:00+00:00")  # fmt: skip
+    git_repo.git("mv", "old.py", "new.py")
+    head = git_repo.commit({}, author="bob <bob@x>", when="2024-01-03T00:00:00+00:00")
+    git = GitCliAdapter(git_repo.path)
+    analyzer = ArchitectureAnalyzer()
+    units = integration_units(git, head)
+    vector, _ = compute_features(
+        git, base, head, analyzer.build_graph(git, base), analyzer.build_graph(git, head),
+        git.changed_files(base, head), "bob@x", HistoryIndex.build(git, units),
+        units[1].merged_at, upto=2,
+    )  # fmt: skip
+    assert vector.as_dict()["file_prior_changes"] == 2.0

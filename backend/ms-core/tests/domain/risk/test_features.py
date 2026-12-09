@@ -85,3 +85,19 @@ def test_renamed_file_keeps_its_history_once(git_repo: GitRepo) -> None:
         units[1].merged_at, upto=2,
     )  # fmt: skip
     assert vector.as_dict()["file_prior_changes"] == 2.0
+
+
+def test_generated_bundles_not_counted(git_repo: GitRepo) -> None:
+    base = git_repo.commit({"src/a.js": "export const a = 1;\n"})
+    head = git_repo.commit(
+        {"dist/app.min.js": "var a=1;\n" * 50, "src/a.js": "export const a = 2;\n"}
+    )
+    git = GitCliAdapter(git_repo.path)
+    analyzer = ArchitectureAnalyzer()
+    units = integration_units(git, head)
+    vector, _ = compute_features(
+        git, base, head, analyzer.build_graph(git, base), analyzer.build_graph(git, head),
+        git.changed_files(base, head), "a@x", HistoryIndex.build(git, units),
+        units[0].merged_at, upto=1,
+    )  # fmt: skip
+    assert (vector.as_dict()["files_touched"], vector.as_dict()["lines_added"]) == (1.0, 1.0)

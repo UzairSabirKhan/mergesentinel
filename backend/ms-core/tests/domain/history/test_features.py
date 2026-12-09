@@ -84,3 +84,10 @@ def test_new_file_has_zero_history(git_repo: GitRepo) -> None:
 def test_unsupported_files_not_counted(git_repo: GitRepo) -> None:
     idx = index(history(git_repo))
     assert idx.features("x@x", ["c.md"], as_of=at(25))["file_prior_changes"] == 0.0
+
+
+def test_generated_bundles_not_indexed(git_repo: GitRepo) -> None:
+    git_repo.commit({"dist/app.js": "a\n", "src/a.js": "b\n"}, when=at(1).isoformat())
+    idx = index(git_repo)
+    assert "dist/app.js" not in idx.file_changes
+    assert "src/a.js" in idx.file_changes

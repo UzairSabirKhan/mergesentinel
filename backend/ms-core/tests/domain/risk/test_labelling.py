@@ -123,3 +123,13 @@ def test_cancelled_stops_labelling(git_repo: GitRepo) -> None:
     units = integration_units(git, git.resolve("HEAD"))
     with pytest.raises(TrainingCancelled):
         ChangeLabeller().label(git, units, 365, lambda: True)
+
+
+def test_generated_bundles_not_blamed(git_repo: GitRepo) -> None:
+    bundle = "".join(f"var v{i} = {i};\n" for i in range(8))
+    intro = git_repo.commit({"dist/app.js": bundle}, msg="Build", when=day(1))
+    git_repo.commit({"dist/app.js": bundle.replace("v3 = 3", "v3 = 4")}, msg="Fix bug",
+                    when=day(3))  # fmt: skip
+    result, stats = labels(git_repo)
+    assert result[intro].label == 0
+    assert stats.blamed_lines == 0

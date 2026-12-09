@@ -4,8 +4,8 @@ import subprocess
 from pathlib import Path
 
 from ms_core.adapters.git_cli import GitCliAdapter
-from ms_core.domain.architecture.imports import language_for
 from ms_core.domain.history.units import IntegrationUnit, is_bot
+from ms_core.domain.sources import is_analysed
 from ms_core.ports.git import EMPTY_TREE
 
 DATA = Path(__file__).resolve().parents[1].parent / "data"
@@ -27,4 +27,4 @@ def is_row(git: GitCliAdapter, unit: IntegrationUnit) -> bool:
     if is_bot(unit.author_name, unit.author_email):
         return False
     changed = git.changed_files(unit.base or EMPTY_TREE, unit.sha)
-    return any(language_for(c.path) or (c.old_path and language_for(c.old_path)) for c in changed)
+    return any(is_analysed(c.path) or (c.old_path and is_analysed(c.old_path)) for c in changed)

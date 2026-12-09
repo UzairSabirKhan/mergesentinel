@@ -6,9 +6,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-from ms_core.domain.architecture.imports import language_for
 from ms_core.domain.history.units import IntegrationUnit, unit_index
 from ms_core.domain.risk.diff import nonblank_changed_lines, parse_unified_diff
+from ms_core.domain.sources import is_analysed
 from ms_core.ports.git import EMPTY_TREE, GitRepositoryPort
 
 _FIX_WORDS = (
@@ -75,7 +75,7 @@ class ChangeLabeller:
         paths: set[str] = set()
         for change in git.changed_files(base, head):
             for path in (change.path, change.old_path):
-                if path and language_for(path):
+                if path and is_analysed(path):
                     paths.add(path)
         return sorted(paths)
 
@@ -95,7 +95,7 @@ class ChangeLabeller:
         found: set[str] = set()
         assert fix.base is not None
         for hunk in self._hunks(git, fix):
-            if not hunk.removed or not language_for(hunk.path):
+            if not hunk.removed or not is_analysed(hunk.path):
                 continue
             lines = [
                 hunk.old_start + offset for offset, text in enumerate(hunk.removed) if text.strip()

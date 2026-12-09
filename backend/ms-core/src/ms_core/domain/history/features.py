@@ -13,8 +13,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from ms_core.domain.architecture.imports import language_for
 from ms_core.domain.history.units import IntegrationUnit
+from ms_core.domain.sources import is_analysed
 from ms_core.ports.git import EMPTY_TREE, GitRepositoryPort
 
 HISTORY_FEATURES = (
@@ -44,7 +44,7 @@ class HistoryIndex:
             paths: set[str] = set()
             for change in git.changed_files(unit.base or EMPTY_TREE, unit.sha):
                 for path in (change.path, change.old_path):
-                    if path and language_for(path):
+                    if path and is_analysed(path):
                         paths.add(path)
             for path in sorted(paths):
                 files[path].append((position, unit.merged_at, author))
@@ -60,7 +60,7 @@ class HistoryIndex:
         counts: list[float] = []
         distinct: list[float] = []
         ages: list[float] = []
-        for path in sorted({p for p in touched if language_for(p)}):
+        for path in sorted({p for p in touched if is_analysed(p)}):
             changes = self.file_changes.get(path, [])
             before = changes[: bisect_left(changes, (limit,))]
             counts.append(float(len(before)))

@@ -6,9 +6,9 @@ from datetime import datetime
 
 from ms_core.domain.architecture.graph import DependencyGraph
 from ms_core.domain.architecture.impact import change_impact
-from ms_core.domain.architecture.imports import language_for
 from ms_core.domain.debt.measure import RawDeltas, measure_deltas
 from ms_core.domain.history.features import HistoryIndex
+from ms_core.domain.sources import is_analysed
 from ms_core.ports.git import ChangedFile, GitRepositoryPort
 
 FEATURE_SCHEMA_VERSION = "v1"
@@ -38,7 +38,7 @@ class FeatureVector:
 
 
 def _supported(change: ChangedFile) -> bool:
-    return bool(language_for(change.path) or (change.old_path and language_for(change.old_path)))
+    return bool(is_analysed(change.path) or (change.old_path and is_analysed(change.old_path)))
 
 
 def compute_features(

@@ -79,3 +79,10 @@ def test_jscpd_failure_gives_zero_and_counts(
     head = git_repo.commit({"two.py": BIG})
     result = deltas(git_repo, base, head)
     assert (result.duplication, result.jscpd_failed) == (0.0, True)
+
+
+def test_file_complexity_is_cached_by_content() -> None:
+    measure.complexity_cache_clear()
+    assert file_complexity("a.py", PY) == 3
+    assert file_complexity("b/c.py", PY) == 3  # same content, other name: same language
+    assert measure.complexity_cache_hits() == 1

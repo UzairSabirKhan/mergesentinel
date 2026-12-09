@@ -13,7 +13,8 @@ import sys
 import sysconfig
 import tempfile
 from dataclasses import dataclass
-from pathlib import Path
+from functools import lru_cache
+from pathlib import Path, PurePosixPath
 
 import lizard
 
@@ -32,15 +33,33 @@ class RawDeltas:
     jscpd_failed: bool
 
 
-def file_complexity(path: str, source: bytes) -> int:
-    """Lizard CCN of one supported file; 0 for unsupported or undecodable files."""
-    if language_for(path) is None:
-        return 0
+@lru_cache(maxsize=65536)
+def _ccn(suffix: str, source: bytes) -> int:
+    """Lizard picks its reader from the file name, so the suffix is part of the cache key."""
     try:
         text = source.decode("utf-8")
     except UnicodeDecodeError:
         return 0
-    return int(lizard.analyze_file.analyze_source_code(path, text).CCN)
+    return int(lizard.analyze_file.analyze_source_code(f"file{suffix}", text).CCN)
+
+
+def file_complexity(path: str, source: bytes) -> int:
+    """Lizard CCN of one supported file; 0 for unsupported or undecodable files.
+
+    Cached by content: during replay the head of one change is the base of the next change to
+    the same file, and Lizard's tokenizer dominated replay time (measured 2026-12-09).
+    """
+    if language_for(path) is None:
+        return 0
+    return _ccn(PurePosixPath(path).suffix, source)
+
+
+def complexity_cache_clear() -> None:
+    _ccn.cache_clear()
+
+
+def complexity_cache_hits() -> int:
+    return _ccn.cache_info().hits
 
 
 def jscpd_binary() -> Path | None:

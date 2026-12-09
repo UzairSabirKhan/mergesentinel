@@ -1,0 +1,4 @@
+W,labelled_rows,positives,prod_train_pos,prod_val_pos,eval_train_rows,eval_train_pos,eval_val_pos,eval_test_rows,eval_test_pos,rows_lost_to_gap
+90,1193,124,119,5,755,113,6,238,5,11
+180,1190,143,136,7,748,128,8,237,7,17
+365,1172,167,157,10,721,144,12,234,10,36

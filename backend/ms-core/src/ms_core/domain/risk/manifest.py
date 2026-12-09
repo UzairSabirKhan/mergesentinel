@@ -88,3 +88,34 @@ def build_manifest(
         "counts": counts,
         "tool_versions": tool_versions(),
     }
+
+
+def repository_section(
+    url: str,
+    units: list,
+    labels: dict,
+    rows: list,
+    unmapped_lines: int,
+    blamed_lines: int,
+    jscpd_failures: int,
+) -> dict:
+    """One repository's part of the manifest (D-109)."""
+    kinds: dict[str, int] = {}
+    for unit in units:
+        kinds[unit.kind] = kinds.get(unit.kind, 0) + 1
+    confidence: dict[str, int] = {"high": 0, "low": 0}
+    for row in rows:
+        if row.label:
+            confidence[row.confidence] = confidence.get(row.confidence, 0) + 1
+    single = kinds.get("squash", 0) + kinds.get("single", 0)
+    return {
+        "url": url,
+        "snapshot_sha": units[-1].sha if units else None,
+        "snapshot_date": units[-1].merged_at.isoformat() if units else None,
+        "units_by_kind": dict(sorted(kinds.items())),
+        "single_parent_share": round(single / len(units), 6) if units else 0.0,
+        "rows": len(rows),
+        "positives_by_confidence": confidence,
+        "unmapped_fraction": round(unmapped_lines / blamed_lines, 6) if blamed_lines else 0.0,
+        "jscpd_failures": jscpd_failures,
+    }

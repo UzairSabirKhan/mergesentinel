@@ -1,6 +1,7 @@
 """GitCliAdapter: GitRepositoryPort over the ``git`` executable, read-only subcommands only."""
 
 import os
+import re
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 from ms_core.ports.git import ChangedFile, CommitInfo, DefaultBranchUnknown, GitCommandError
 
 _FIELD = "\x1f"
+_FULL_SHA = re.compile(r"[0-9a-f]{40}")
 _BLOB_MODES = frozenset({"100644", "100755"})  # regular files; not symlinks (120000) or submodules
 # Never fetch missing objects from a promisor remote (partial clones), never take optional
 # locks such as the index refresh in `git status`: the adapter stays local and read-only.
@@ -24,6 +26,8 @@ class GitCliAdapter:
 
     def __init__(self, repo_path: Path) -> None:
         self._repo = Path(repo_path)
+        # Git objects are immutable: a diff between two full SHAs never changes.
+        self._changed_cache: dict[tuple[str, str], list[ChangedFile]] = {}
 
     def _proc(self, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(
@@ -90,6 +94,14 @@ class GitCliAdapter:
         return result
 
     def changed_files(self, base: str, head: str) -> list[ChangedFile]:
+        key = (base, head)
+        if _FULL_SHA.fullmatch(base) and _FULL_SHA.fullmatch(head):
+            if key not in self._changed_cache:
+                self._changed_cache[key] = self._changed_files(base, head)
+            return list(self._changed_cache[key])
+        return self._changed_files(base, head)
+
+    def _changed_files(self, base: str, head: str) -> list[ChangedFile]:
         status_out = _path(self._run("diff", "--name-status", "-z", "-M", base, head))
         tokens = status_out.split("\0")
         statuses: dict[str, tuple[str, str | None]] = {}

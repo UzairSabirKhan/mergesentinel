@@ -1,7 +1,9 @@
 """Model settings and calibration (design §5.7; D-133, D-242, D-253)."""
 
+import hashlib
+import json
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Literal
 
 # Fixed before any data was seen (Uzair's choice (a), 2026-12-08). Never tuned on results.
@@ -43,3 +45,34 @@ class Calibration:
             return 1.0 / (1.0 + math.exp(-z))
         e = math.exp(z)
         return e / (1.0 + e)
+
+
+@dataclass(frozen=True)
+class RiskModel:
+    """A trained model: XGBoost JSON, Platt calibration, importance, manifest (D-083, D-197)."""
+
+    version: str
+    schema_version: str
+    booster_json: bytes
+    calibration: Calibration
+    importance: dict[str, float]
+    manifest: dict
+
+
+def to_json_bytes(value: object) -> bytes:
+    """Canonical JSON (sorted keys, 2-space indent, trailing newline) for byte-identical files."""
+    return (json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode()
+
+
+def calibration_to_dict(calibration: Calibration) -> dict:
+    return asdict(calibration)
+
+
+def calibration_from_dict(data: dict) -> Calibration:
+    return Calibration(**data)
+
+
+def model_version(booster_json: bytes, calibration: Calibration) -> str:
+    """Content-derived version: identical training gives the identical version (REL-5)."""
+    digest = hashlib.sha256(booster_json + to_json_bytes(calibration_to_dict(calibration)))
+    return "m-" + digest.hexdigest()[:12]

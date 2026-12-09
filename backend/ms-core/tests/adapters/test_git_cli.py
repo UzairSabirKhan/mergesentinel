@@ -246,3 +246,22 @@ def test_blame_ignores_whitespace_only_change(git_repo: GitRepo) -> None:
     c1 = git_repo.commit({"m.py": "def f():\n    return 1\n"})
     c2 = git_repo.commit({"m.py": "def f():\n        return 1\n"})
     assert GitCliAdapter(git_repo.path).blame_lines(c2, "m.py", [2]) == {2: c1}
+
+
+def test_corrupt_timezone_offset_is_read_as_utc(git_repo: GitRepo) -> None:
+    """Real history (psf/requests, 2011) has commits with offsets like +518:00."""
+    parent = git_repo.commit({"a.py": "1\n"})
+    tree = git_repo.git("rev-parse", f"{parent}^{{tree}}")
+    raw = (
+        f"tree {tree}\nparent {parent}\n"
+        "author a <a@x> 1315449530 +51800\ncommitter a <a@x> 1315449530 +51800\n\nodd tz\n"
+    )
+    proc = subprocess.run(
+        ["git", "-C", str(git_repo.path), "hash-object", "-t", "commit", "-w", "--literally",
+         "--stdin"], input=raw.encode(), capture_output=True, check=True,
+    )  # fmt: skip
+    sha = proc.stdout.decode().strip()
+    git_repo.git("update-ref", "refs/heads/main", sha)
+    info = GitCliAdapter(git_repo.path).first_parent_commits(None, sha)[-1]
+    assert info.authored_at.isoformat() == "2011-09-08T02:38:50+00:00"
+    assert info.committed_at == info.authored_at

@@ -2,7 +2,7 @@
 
 import os
 import subprocess
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ms_core.ports.git import ChangedFile, CommitInfo, DefaultBranchUnknown, GitCommandError
@@ -164,7 +164,8 @@ class GitCliAdapter:
         return {line: sha for line, sha in result.items() if line in set(wanted)}
 
     def _log(self, *args: str) -> list[CommitInfo]:
-        fmt = _FIELD.join(["%H", "%P", "%aN", "%aE", "%aI", "%cI", "%B"])
+        # Epoch seconds, not ISO dates: real histories contain corrupt offsets (+518:00).
+        fmt = _FIELD.join(["%H", "%P", "%aN", "%aE", "%at", "%ct", "%B"])
         out = self._run("log", "--reverse", "-z", f"--format={fmt}", *args)
         commits: list[CommitInfo] = []
         for entry in out.decode("utf-8", "replace").split("\0"):
@@ -177,9 +178,9 @@ class GitCliAdapter:
                     parents=tuple(parents.split()),
                     author_name=name,
                     author_email=email,
-                    authored_at=datetime.fromisoformat(authored),
+                    authored_at=datetime.fromtimestamp(int(authored), UTC),
                     message=message.strip(),
-                    committed_at=datetime.fromisoformat(committed),
+                    committed_at=datetime.fromtimestamp(int(committed), UTC),
                 )
             )
         return commits

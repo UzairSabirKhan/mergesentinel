@@ -1,6 +1,6 @@
 # Feature schema v2: diffusion features (short design)
 
-Status: draft, 2026-12-10, awaiting Uzair's approval. Size: a small change (short design, no
+Status: approved by Uzair 2026-12-10 (entropy kept raw). Size: a small change (short design, no
 builder check).
 
 ## Intent
@@ -42,7 +42,7 @@ pair (D-117), so the training/live parity test covers them unchanged.
 NF already exists as `files_touched`. Paths: the head path, or the old path for a deleted file.
 
 My calls (correct any):
-- Entropy is not normalised by log₂ n. Normalised variants exist, and I could not confirm which
+- Entropy is not normalised by log₂ n (confirmed by Uzair). Normalised variants exist, and I could not confirm which
   one Kamei used. `files_touched` already carries n, and a tree model can combine the two.
 - Binary files count as zero changed lines, as they do in `lines_added`.
 

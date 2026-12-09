@@ -183,6 +183,16 @@ def _write_readme(out: Path, window: int, tables: dict[str, pd.DataFrame], datas
             lines.append(table.to_markdown(index=key == "averages"))
     lines += [
         "",
+        "## Reading notes",
+        "",
+        "- Majority-class gives every change the same score: ranked by probability it inspects",
+        "  changes in time order; ranked by density (probability per changed line) it inspects",
+        "  the smallest changes first.",
+        "- High confidence needs both SZZ and a revert within 14 days (D-100); a test set with",
+        "  fewer than 10 such positives is not reported.",
+        "- Time-slice values rest on the positives shown per slice; slices with fewer than 10",
+        "  positives are too small to interpret.",
+        "",
         "Calibration curves: calibration_repository-specific.png, calibration_generic.png.",
     ]
     (out / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

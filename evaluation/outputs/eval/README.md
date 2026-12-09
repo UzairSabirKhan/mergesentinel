@@ -139,4 +139,14 @@ None.
 | axios        | size-only               |                                 0.0156 |                             0.625  |
 | axios        | majority-class          |                                 0.1094 |                             0.625  |
 
+## Reading notes
+
+- Majority-class gives every change the same score: ranked by probability it inspects
+  changes in time order; ranked by density (probability per changed line) it inspects
+  the smallest changes first.
+- High confidence needs both SZZ and a revert within 14 days (D-100); a test set with
+  fewer than 10 such positives is not reported.
+- Time-slice values rest on the positives shown per slice; slices with fewer than 10
+  positives are too small to interpret.
+
 Calibration curves: calibration_repository-specific.png, calibration_generic.png.

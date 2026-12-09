@@ -1,0 +1,15 @@
+{
+  "author_prior_changes": 0.20107650756835938,
+  "author_recent_changes": 0.1354062408208847,
+  "change_impact": 0.26006078720092773,
+  "delta_complexity": 0.32479003071784973,
+  "delta_coupling": 0.09268096834421158,
+  "delta_duplication": 0.12115935236215591,
+  "file_age_days": 0.23867644369602203,
+  "file_distinct_authors": 0.10454145073890686,
+  "file_prior_changes": 0.1854066401720047,
+  "files_touched": 0.37421804666519165,
+  "lines_added": 1.1109970808029175,
+  "lines_deleted": 0.19880101084709167,
+  "new_edges": 0.0858728438615799
+}

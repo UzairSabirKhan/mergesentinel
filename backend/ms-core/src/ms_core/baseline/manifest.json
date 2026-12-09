@@ -1,0 +1,136 @@
+{
+  "best_iteration": 252,
+  "counts": {
+    "train": 4752,
+    "validation": 1190
+  },
+  "early_stopping_rounds": 50,
+  "feature_names": [
+    "lines_added",
+    "lines_deleted",
+    "files_touched",
+    "delta_complexity",
+    "delta_coupling",
+    "delta_duplication",
+    "change_impact",
+    "new_edges",
+    "author_prior_changes",
+    "author_recent_changes",
+    "file_prior_changes",
+    "file_distinct_authors",
+    "file_age_days"
+  ],
+  "max_rounds": 1000,
+  "minimum_positives": {
+    "train": 30,
+    "validation": 10
+  },
+  "model_version": "m-0334012a6eed",
+  "positive_rate": {
+    "train": 0.191077,
+    "validation": 0.129412
+  },
+  "repositories": [
+    {
+      "jscpd_failures": 0,
+      "positives_by_confidence": {
+        "high": 0,
+        "low": 168
+      },
+      "rows": 1205,
+      "single_parent_share": 0.549277,
+      "snapshot_date": "2026-10-30T15:05:20+00:00",
+      "snapshot_sha": "49943b5a94413a530761350f04e896f76e8d620e",
+      "units_by_kind": {
+        "merge": 1029,
+        "single": 1200,
+        "squash": 54
+      },
+      "unmapped_fraction": 0.0,
+      "url": "https://github.com/pallets/flask"
+    },
+    {
+      "jscpd_failures": 0,
+      "positives_by_confidence": {
+        "high": 0,
+        "low": 203
+      },
+      "rows": 1416,
+      "single_parent_share": 0.586672,
+      "snapshot_date": "2026-12-03T22:56:05+00:00",
+      "snapshot_sha": "76dfda3dbbe33933fa68700320ad889a3b97aa6a",
+      "units_by_kind": {
+        "merge": 1104,
+        "single": 1354,
+        "squash": 213
+      },
+      "unmapped_fraction": 0.0,
+      "url": "https://github.com/psf/requests"
+    },
+    {
+      "jscpd_failures": 0,
+      "positives_by_confidence": {
+        "high": 0,
+        "low": 472
+      },
+      "rows": 2624,
+      "single_parent_share": 0.902451,
+      "snapshot_date": "2026-11-02T20:15:26+00:00",
+      "snapshot_sha": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+      "units_by_kind": {
+        "merge": 382,
+        "single": 3345,
+        "squash": 189
+      },
+      "unmapped_fraction": 0.0,
+      "url": "https://github.com/expressjs/express"
+    },
+    {
+      "jscpd_failures": 0,
+      "positives_by_confidence": {
+        "high": 1,
+        "low": 331
+      },
+      "rows": 1030,
+      "single_parent_share": 0.917677,
+      "snapshot_date": "2026-12-08T18:54:22+00:00",
+      "snapshot_sha": "26fd9fd43a0c8690341a4254abcd60649c27e9c2",
+      "units_by_kind": {
+        "merge": 163,
+        "single": 490,
+        "squash": 1327
+      },
+      "unmapped_fraction": 0.0,
+      "url": "https://github.com/axios/axios"
+    }
+  ],
+  "schema_version": "v1",
+  "smote_seed": 42,
+  "t": null,
+  "tool_versions": {
+    "git": "git version 2.43.0",
+    "imbalanced-learn": "0.14.2",
+    "jscpd": "5.4.3",
+    "jscpd-binary": "jscpd 5.4.3",
+    "lizard": "1.26.1",
+    "numpy": "2.5.5",
+    "scikit-learn": "1.9.1",
+    "scipy": "1.18.1",
+    "xgboost-cpu": "3.4.1"
+  },
+  "training_params": {
+    "booster": "gbtree",
+    "colsample_bytree": 0.8,
+    "eta": 0.05,
+    "eval_metric": "logloss",
+    "lambda": 1.0,
+    "max_depth": 4,
+    "min_child_weight": 5,
+    "nthread": 1,
+    "objective": "binary:logistic",
+    "seed": 42,
+    "subsample": 0.8,
+    "tree_method": "hist"
+  },
+  "window_days": 365
+}

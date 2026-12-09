@@ -127,21 +127,59 @@ class GitCliAdapter:
 
     def first_parent_commits(self, since: str | None, until: str) -> list[CommitInfo]:
         rng = f"{since}..{until}" if since else until
-        fmt = _FIELD.join(["%H", "%P", "%aN", "%aE", "%aI", "%B"])
-        out = self._run("log", "--first-parent", "--reverse", "-z", f"--format={fmt}", rng)
+        return self._log("--first-parent", rng)
+
+    def commits_in_range(self, exclude: str, include: str) -> list[CommitInfo]:
+        """Commits reachable from ``include`` but not ``exclude``, oldest first (topological)."""
+        return self._log("--topo-order", f"{exclude}..{include}")
+
+    def unified_diff(self, base: str, head: str, paths: list[str]) -> str:
+        if not paths:
+            return ""
+        out = self._run(
+            "diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, head, "--", *paths
+        )
+        return _path(out)
+
+    def blame_lines(self, rev: str, path: str, lines: list[int]) -> dict[int, str]:
+        """Commit that last changed each requested line at ``rev`` (``-w -M -C``)."""
+        wanted = sorted(set(lines))
+        if not wanted:
+            return {}
+        ranges: list[str] = []
+        start = prev = wanted[0]
+        for line in wanted[1:] + [None]:
+            if line is not None and line == prev + 1:
+                prev = line
+                continue
+            ranges += ["-L", f"{start},{prev}"]
+            if line is not None:
+                start = prev = line
+        out = self._run("blame", "-w", "-M", "-C", "--porcelain", *ranges, rev, "--", path)
+        result: dict[int, str] = {}
+        for raw in out.split(b"\n"):
+            parts = raw.split(b" ")
+            if len(parts) >= 3 and len(parts[0]) == 40 and parts[1].isdigit():
+                result[int(parts[2])] = parts[0].decode("ascii")
+        return {line: sha for line, sha in result.items() if line in set(wanted)}
+
+    def _log(self, *args: str) -> list[CommitInfo]:
+        fmt = _FIELD.join(["%H", "%P", "%aN", "%aE", "%aI", "%cI", "%B"])
+        out = self._run("log", "--reverse", "-z", f"--format={fmt}", *args)
         commits: list[CommitInfo] = []
         for entry in out.decode("utf-8", "replace").split("\0"):
             if not entry:
                 continue
-            sha, parents, name, email, date, message = entry.split(_FIELD, 5)
+            sha, parents, name, email, authored, committed, message = entry.split(_FIELD, 6)
             commits.append(
                 CommitInfo(
                     sha=sha,
                     parents=tuple(parents.split()),
                     author_name=name,
                     author_email=email,
-                    authored_at=datetime.fromisoformat(date),
+                    authored_at=datetime.fromisoformat(authored),
                     message=message.strip(),
+                    committed_at=datetime.fromisoformat(committed),
                 )
             )
         return commits

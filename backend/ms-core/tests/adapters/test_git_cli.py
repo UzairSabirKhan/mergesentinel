@@ -202,3 +202,47 @@ def test_partial_clone_never_fetches(git_repo: GitRepo, tmp_path: Path) -> None:
     with pytest.raises(GitCommandError):
         GitCliAdapter(clone).read_files(sha, ["a.py"])
     assert sorted(p.name for p in (clone / ".git" / "objects" / "pack").iterdir()) == objects
+
+
+# --- Plan 02 Task 1: training reads ---------------------------------------------------------
+
+
+def test_commit_info_has_committer_date(git_repo: GitRepo) -> None:
+    sha = git_repo.commit(
+        {"a.py": "1\n"}, when="2024-01-01T00:00:00+00:00", committed="2024-02-01T00:00:00+00:00"
+    )
+    (info,) = GitCliAdapter(git_repo.path).first_parent_commits(None, sha)
+    assert info.authored_at.isoformat() == "2024-01-01T00:00:00+00:00"
+    assert info.committed_at.isoformat() == "2024-02-01T00:00:00+00:00"
+
+
+def test_commits_in_range_of_merge(git_repo: GitRepo) -> None:
+    git_repo.commit({"a.py": "1\n"}, when="2024-01-01T00:00:00+00:00")
+    git_repo.git("checkout", "-q", "-b", "side")
+    s1 = git_repo.commit({"s.py": "1\n"}, when="2024-01-02T00:00:00+00:00")
+    s2 = git_repo.commit({"s.py": "2\n"}, when="2024-01-03T00:00:00+00:00")
+    git_repo.git("checkout", "-q", "main")
+    main = git_repo.commit({"b.py": "1\n"}, when="2024-01-04T00:00:00+00:00")
+    commits = GitCliAdapter(git_repo.path).commits_in_range(main, "side")
+    assert [c.sha for c in commits] == [s1, s2]
+
+
+def test_unified_diff_hunks(git_repo: GitRepo) -> None:
+    base = git_repo.commit({"m.py": "a\nb\nc\n"})
+    head = git_repo.commit({"m.py": "a\nc\n"})
+    diff = GitCliAdapter(git_repo.path).unified_diff(base, head, ["m.py"])
+    assert "@@ -2 +1,0 @@" in diff
+    assert "\n-b\n" in diff
+
+
+def test_blame_lines_maps_to_introducing_commits(git_repo: GitRepo) -> None:
+    c1 = git_repo.commit({"m.py": "one = 1\n"})
+    c2 = git_repo.commit({"m.py": "one = 1\ntwo = 2\n"})
+    blame = GitCliAdapter(git_repo.path).blame_lines(c2, "m.py", [1, 2])
+    assert blame == {1: c1, 2: c2}
+
+
+def test_blame_ignores_whitespace_only_change(git_repo: GitRepo) -> None:
+    c1 = git_repo.commit({"m.py": "def f():\n    return 1\n"})
+    c2 = git_repo.commit({"m.py": "def f():\n        return 1\n"})
+    assert GitCliAdapter(git_repo.path).blame_lines(c2, "m.py", [2]) == {2: c1}

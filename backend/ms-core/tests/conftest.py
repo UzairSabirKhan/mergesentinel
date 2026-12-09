@@ -34,6 +34,7 @@ class GitRepo:
         msg: str = "change",
         author: str = "a <a@x>",
         when: str = DEFAULT_WHEN,
+        committed: str | None = None,
     ) -> str:
         """Write (or delete, for ``None``) files, commit them, return the new SHA."""
         for rel, content in files.items():
@@ -51,7 +52,7 @@ class GitRepo:
             "GIT_AUTHOR_DATE": when,
             "GIT_COMMITTER_NAME": name,
             "GIT_COMMITTER_EMAIL": email.rstrip(">"),
-            "GIT_COMMITTER_DATE": when,
+            "GIT_COMMITTER_DATE": committed or when,
         }
         self.git("commit", "-q", "--allow-empty", "-m", msg, env=env)
         return self.git("rev-parse", "HEAD")

@@ -13,6 +13,13 @@ dependencies = [
     "tree-sitter-javascript==0.25.0",
     "tree-sitter-typescript==0.23.2",
     "pyyaml==6.0.4",
+    "xgboost-cpu==3.4.1",
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+    "scikit-learn==1.9.1",
+    "imbalanced-learn==0.14.2",
+    "lizard==1.26.1",
+    "jscpd==5.4.3",
 ]
 
 [tool.hatch.build.targets.wheel]

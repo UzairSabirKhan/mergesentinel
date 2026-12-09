@@ -30,6 +30,7 @@ class CommitInfo:
     author_email: str
     authored_at: datetime
     message: str
+    committed_at: datetime
 
 
 @runtime_checkable
@@ -53,3 +54,9 @@ class GitRepositoryPort(Protocol):
     def has_uncommitted_changes(self) -> bool: ...
 
     def first_parent_commits(self, since: str | None, until: str) -> list[CommitInfo]: ...
+
+    def commits_in_range(self, exclude: str, include: str) -> list[CommitInfo]: ...
+
+    def unified_diff(self, base: str, head: str, paths: list[str]) -> str: ...
+
+    def blame_lines(self, rev: str, path: str, lines: list[int]) -> dict[int, str]: ...

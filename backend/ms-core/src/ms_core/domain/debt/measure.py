@@ -80,15 +80,17 @@ def duplication_share(files: dict[str, bytes], timeout_s: float = JSCPD_TIMEOUT_
         return None
     with tempfile.TemporaryDirectory(prefix="ms-jscpd-") as tmp:
         root = Path(tmp) / "src"
-        for rel, data in files.items():
-            target = root / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
         out = Path(tmp) / "report"
         command = [str(binary), "--reporters", "json", "--output", str(out), "--silent",
                    "--no-tips", str(root)]  # fmt: skip
         try:
-            subprocess.run(command, capture_output=True, timeout=timeout_s, check=True)
+            for rel, data in files.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            # cwd=tmp: jscpd reads .jscpd.json and package.json from its working directory, so
+            # the analysed repository must not be it (final review C1).
+            subprocess.run(command, capture_output=True, timeout=timeout_s, check=True, cwd=tmp)
             report = json.loads((out / "jscpd-report.json").read_text(encoding="utf-8"))
             return float(report["statistics"]["total"]["percentage"]) / 100.0
         except OSError, subprocess.SubprocessError, ValueError, KeyError:

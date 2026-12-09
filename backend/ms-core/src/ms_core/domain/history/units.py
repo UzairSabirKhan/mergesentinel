@@ -13,7 +13,6 @@ from typing import Literal
 from ms_core.ports.git import CommitInfo, GitRepositoryPort
 
 _SQUASH = re.compile(r"\(#\d+\)\s*$")
-_GITHUB_MERGE = "Merge pull request "
 _BOTS = ("[bot]", "dependabot", "renovate")
 
 
@@ -39,12 +38,25 @@ def _lines(message: str) -> list[str]:
     return [line.strip() for line in message.splitlines()]
 
 
+# Subjects that tools write for a merge and that name only branches: GitHub's "Merge pull request
+# #N from owner/branch", git's own defaults, Bitbucket's "Merged in branch (pull request #N)".
+# A branch name would trigger keywords ("fix-toc", "patch-1"), so their line is the first body
+# line (GitHub, GitLab and Bitbucket put the request's title there) or nothing.
+_DEFAULT_MERGE = re.compile(
+    r"^(Merge pull request #\d+ from "
+    r"|Merge (remote-tracking |remote )?branch(es)? "
+    r"|Merge (tag|commit) "
+    r"|Merged in \S+ \(pull request #\d+\))"
+)
+_NOT_A_TITLE = re.compile(r"^(\* .*:$|#? ?Conflicts:)")
+
+
 def _message_line(commit: CommitInfo, merge: bool) -> str:
     lines = _lines(commit.message)
     subject = lines[0] if lines else ""
-    if merge and subject.startswith(_GITHUB_MERGE):
+    if merge and _DEFAULT_MERGE.match(subject):
         body = next((line for line in lines[1:] if line), "")
-        return body or subject
+        return "" if _NOT_A_TITLE.match(body) else body
     return subject
 
 

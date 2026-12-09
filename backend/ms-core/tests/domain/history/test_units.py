@@ -53,13 +53,35 @@ def test_merge_unit_owns_branch_commits_and_uses_pr_title(git_repo: GitRepo) -> 
     assert unit.merged_at.isoformat() == "2024-01-04T00:00:00+00:00"
 
 
-def test_non_github_merge_uses_subject(git_repo: GitRepo) -> None:
+@pytest.mark.parametrize(
+    ("subject", "body", "line"),
+    [
+        ("Merge branch 'fix-toc'", "", ""),  # git's default subject: only a branch name
+        (
+            "Merge branch 'fix-x' into 'main'",
+            "Speed up routing\n\nSee merge request g/p!7",
+            "Speed up routing",
+        ),
+        ("Merge remote-tracking branch 'origin/bugs/x'", "* origin/bugs/x:\n  fix y", ""),
+        ("Merged in hotfix/x (pull request #12)", "Tidy docs", "Tidy docs"),
+        (
+            "fix provide_automatic_options override (#5917)",
+            "",
+            "fix provide_automatic_options override (#5917)",
+        ),
+    ],
+)
+def test_merge_message_line_never_uses_a_branch_name(
+    git_repo: GitRepo, subject: str, body: str, line: str
+) -> None:
+    # Final review (Task 2 ruling reversed): the spec ignores GitHub's default subject because the
+    # branch name would trigger keywords; git, GitLab and Bitbucket defaults carry the same leak.
     git_repo.commit({"a.py": "1\n"}, msg="init")
     git_repo.git("checkout", "-q", "-b", "topic")
     git_repo.commit({"b.py": "1\n"})
     git_repo.git("checkout", "-q", "main")
-    _merge(git_repo, ["topic"], "Merge branch 'topic'", "", "2024-01-05T00:00:00+00:00")
-    assert units_of(git_repo)[-1].message_line == "Merge branch 'topic'"
+    _merge(git_repo, ["topic"], subject, body, "2024-01-05T00:00:00+00:00")
+    assert units_of(git_repo)[-1].message_line == line
 
 
 def test_single_parent_without_pr_number_is_single(git_repo: GitRepo) -> None:

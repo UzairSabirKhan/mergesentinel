@@ -88,3 +88,40 @@ def test_manifest_has_required_fields(model: RiskModel) -> None:
     assert model.manifest["training_params"]["seed"] == 42
     assert model.manifest["tool_versions"]["xgboost-cpu"] == "3.4.1"
     assert "seconds" not in model.manifest
+
+
+def test_resaving_the_active_version_never_leaves_it_missing(
+    tmp_path: Path, model: RiskModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Final review I2: retraining at the same tip gives the same content-hash version; an
+    # interrupt while saving it again must not leave ACTIVE pointing at nothing.
+    store = ModelFileStore(tmp_path)
+    store.save(model, {"run": 1})
+    store.activate(model.version)
+
+    def interrupted(*args: object, **kwargs: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("ms_core.adapters.model_files.os.replace", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        store.save(model, {"run": 2})
+    monkeypatch.undo()
+    assert store.load_active() == model
+    store.save(model, {"run": 3})
+    run = (tmp_path / "models" / model.version / "run.json").read_text(encoding="utf-8")
+    assert '"run": 3' in run
+    assert store.load_active() == model
+
+
+@pytest.mark.parametrize("damage", ["missing directory", "garbage pointer"])
+def test_dangling_active_pointer_falls_back(tmp_path: Path, model: RiskModel, damage: str) -> None:
+    import shutil
+
+    store = ModelFileStore(tmp_path)
+    store.save(model, {})
+    store.activate(model.version)
+    if damage == "missing directory":
+        shutil.rmtree(tmp_path / "models" / model.version)
+    else:
+        (tmp_path / "models" / "ACTIVE").write_text("../../etc\n", encoding="utf-8")
+    assert store.load_active() is None  # D-241: the caller falls back to the bundled baseline

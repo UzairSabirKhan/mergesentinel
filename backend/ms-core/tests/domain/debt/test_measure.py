@@ -86,3 +86,32 @@ def test_file_complexity_is_cached_by_content() -> None:
     assert file_complexity("a.py", PY) == 3
     assert file_complexity("b/c.py", PY) == 3  # same content, other name: same language
     assert measure.complexity_cache_hits() == 1
+
+
+def test_jscpd_ignores_config_in_the_working_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Final review C1: a repository's own .jscpd.json / package.json "jscpd" key must not steer
+    # the measurement (threshold 0 makes jscpd exit 1 on any clone; "semantic" is banned).
+    (tmp_path / ".jscpd.json").write_text('{"threshold": 0, "semantic": true}')
+    (tmp_path / "package.json").write_text('{"jscpd": {"threshold": 0}}')
+    monkeypatch.chdir(tmp_path)
+    calls: list[tuple[list[str], object]] = []
+    real_run = measure.subprocess.run
+
+    def spy(command, **kwargs):
+        calls.append((list(command), kwargs.get("cwd")))
+        return real_run(command, **kwargs)
+
+    monkeypatch.setattr(measure.subprocess, "run", spy)
+    assert duplication_share({"one.py": BIG.encode(), "two.py": BIG.encode()}) == 0.5
+    ((command, cwd),) = calls
+    assert command[1:7] == ["--reporters", "json", "--output", command[4], "--silent", "--no-tips"]
+    assert len(command) == 8 and not any("semantic" in a or "://" in a for a in command)
+    assert cwd is not None and Path(cwd) != tmp_path
+
+
+def test_unwritable_snapshot_counts_as_jscpd_failure() -> None:
+    # A name the file system refuses (too long here; Windows-reserved names elsewhere) must not
+    # end the training run: it is a jscpd failure like any other.
+    assert duplication_share({"x" * 300 + ".py": BIG.encode()}) is None

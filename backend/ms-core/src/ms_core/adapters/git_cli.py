@@ -149,8 +149,21 @@ class GitCliAdapter:
         if not paths:
             return ""
         out = self._run(
-            "diff", "-U0", "--no-color", "--no-ext-diff", "-M", base, head, "--", *paths
-        )
+            "diff",
+            "-U0",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-relative",
+            "--diff-algorithm=myers",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "-M",
+            base,
+            head,
+            "--",
+            *paths,
+        )  # fmt: skip  (fixed prefixes and algorithm: the user's diff config must not matter)
         return _path(out)
 
     def blame_lines(self, rev: str, path: str, lines: list[int]) -> dict[int, str]:

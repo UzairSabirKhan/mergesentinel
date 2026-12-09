@@ -8,6 +8,7 @@ with ``os.replace``, so a crash never leaves a half-written model active (D-217)
 
 import json
 import os
+import re
 import shutil
 import tempfile
 from importlib import resources
@@ -21,6 +22,7 @@ from ms_core.domain.risk.model import (
     to_json_bytes,
 )
 
+_VERSION = re.compile(r"m-[0-9a-f]{12}")  # model_version(): never a path
 _FILES = ("model.json", "calibration.json", "importance.json", "manifest.json")
 
 
@@ -47,7 +49,16 @@ class ModelFileStore:
         self._models.mkdir(parents=True, exist_ok=True)
         target = self._models / model.version
         if target.exists():
-            shutil.rmtree(target)
+            # Same content hash, same model files: never remove a directory ACTIVE may name
+            # (final review I2). Only the run record is new.
+            fd, tmp = tempfile.mkstemp(prefix=".run.tmp", dir=target)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(to_json_bytes(run_info))
+            try:
+                os.replace(tmp, target / "run.json")
+            finally:
+                Path(tmp).unlink(missing_ok=True)
+            return
         staging = Path(tempfile.mkdtemp(prefix=f".{model.version}.tmp", dir=self._models))
         try:
             manifest = {**model.manifest, "schema_version": model.schema_version}
@@ -77,9 +88,16 @@ class ModelFileStore:
 
     def load_active(self) -> RiskModel | None:
         pointer = self._models / "ACTIVE"
-        if not pointer.exists():
+        try:
+            version = pointer.read_text(encoding="utf-8").strip()
+        except OSError, UnicodeDecodeError:
             return None
-        model = self.load(pointer.read_text(encoding="utf-8").strip())
+        if not _VERSION.fullmatch(version):
+            return None
+        try:
+            model = self.load(version)
+        except OSError, ValueError, KeyError:
+            return None  # dangling or unreadable: the caller falls back to the baseline (D-241)
         if model.schema_version != FEATURE_SCHEMA_VERSION:
             return None  # D-241: the caller falls back to the bundled baseline
         return model

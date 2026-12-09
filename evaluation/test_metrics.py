@@ -114,3 +114,19 @@ def test_window_comparison_uses_only_shared_repositories() -> None:
     assert out.loc["m", "roc_auc 180"] == pytest.approx(0.8)
     assert out.loc["m", "roc_auc 365 minus size-only"] == pytest.approx(-0.1)
     assert out.loc["m", "roc_auc 180 minus size-only"] == pytest.approx(0.1)
+
+
+def test_dataset_cache_key_changes_with_the_mining_code(tmp_path) -> None:
+    # Final review Minor 4 (re-graded): a change to labelling or features must not reuse rows
+    # mined by the old code.
+    from evaluation.datasets import MINING_SOURCES, sources_digest
+
+    one, two = tmp_path / "a.py", tmp_path / "b.py"
+    one.write_text("x = 1\n")
+    two.write_text("y = 2\n")
+    before = sources_digest([one, two])
+    one.write_text("x = 2\n")
+    assert sources_digest([one, two]) != before
+    names = {p.name for p in MINING_SOURCES}
+    assert {"labelling.py", "diff.py", "units.py", "features.py", "git_cli.py"} <= names
+    assert all(p.exists() for p in MINING_SOURCES)

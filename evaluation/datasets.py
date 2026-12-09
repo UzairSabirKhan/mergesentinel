@@ -5,6 +5,7 @@ replay); the rows are cached as JSON outside the repository so the baseline buil
 leave-one-repository-out runs and the sensitivity runs reuse them.
 """
 
+import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -21,6 +22,28 @@ from ms_core.domain.risk.manifest import repository_section
 from evaluation.common import DATA, clone_for_training
 
 CACHE = DATA / "cache"
+_CORE = Path(__file__).resolve().parents[1] / "backend" / "ms-core" / "src" / "ms_core"
+# Every source whose change can change a mined row; their digest is part of the cache key.
+MINING_SOURCES = tuple(
+    _CORE / rel
+    for rel in (
+        "adapters/git_cli.py", "domain/sources.py", "domain/debt/measure.py",
+        "domain/history/units.py", "domain/history/features.py", "domain/risk/diff.py",
+        "domain/risk/labelling.py", "domain/risk/features.py", "domain/risk/dataset.py",
+        "domain/architecture/analyzer.py", "domain/architecture/graph.py",
+        "domain/architecture/imports.py", "domain/architecture/resolve.py",
+        "domain/architecture/impact.py", "domain/architecture/builtins.py",
+    )
+)  # fmt: skip
+
+
+def sources_digest(paths: tuple[Path, ...] | list[Path]) -> str:
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+    return digest.hexdigest()
+
+
 # Pinned on the first build (2026-12-09); never changed afterwards (design §5.9, REL-5).
 BASELINE_REPOS: dict[str, tuple[str, str, str]] = {
     "flask": ("https://github.com/pallets/flask", "main",
@@ -63,7 +86,8 @@ def _row_from_json(data: dict) -> Row:
 
 def cache_path(name: str, window: int) -> Path:
     sha = BASELINE_REPOS[name][2]
-    return CACHE / f"{name}-{sha[:12]}-W{window}-{FEATURE_SCHEMA_VERSION}.json"
+    code = sources_digest(MINING_SOURCES)[:8]
+    return CACHE / f"{name}-{sha[:12]}-W{window}-{FEATURE_SCHEMA_VERSION}-{code}.json"
 
 
 def repository_dataset(name: str, window: int = 365) -> RepoData:

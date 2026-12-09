@@ -133,3 +133,32 @@ def test_generated_bundles_not_blamed(git_repo: GitRepo) -> None:
     result, stats = labels(git_repo)
     assert result[intro].label == 0
     assert stats.blamed_lines == 0
+
+
+def test_parse_unified_diff_paths_with_spaces_and_quoted_names() -> None:
+    # Final review I1: git ends a name containing a space with a TAB and C-quotes non-ASCII names.
+    text = (
+        "diff --git a/my file.py b/my file.py\n--- a/my file.py\t\n+++ b/my file.py\t\n"
+        "@@ -1 +1 @@\n-x\n+y\n"
+        'diff --git "a/caf\\303\\251.py" "b/caf\\303\\251.py"\n'
+        '--- "a/caf\\303\\251.py"\n+++ "b/caf\\303\\251.py"\n@@ -1 +1 @@\n-x\n+y\n'
+    )
+    assert [(h.path, h.new_path) for h in parse_unified_diff(text)] == [
+        ("my file.py", "my file.py"),
+        ("café.py", "café.py"),
+    ]
+
+
+def test_unified_diff_is_independent_of_user_diff_config(git_repo: GitRepo) -> None:
+    git_repo.git("config", "diff.noprefix", "true")
+    git_repo.git("config", "diff.mnemonicPrefix", "true")
+    base = git_repo.commit({"my file.py": "a\nb\n", "café.py": "a\nb\n", "plain.py": "a\nb\n"})
+    head = git_repo.commit({"my file.py": "a\nc\n", "café.py": "a\nc\n", "plain.py": "a\nc\n"})
+    git = GitCliAdapter(git_repo.path)
+    paths = ["café.py", "my file.py", "plain.py"]
+    hunks = parse_unified_diff(git.unified_diff(base, head, paths))
+    assert sorted((h.path, h.old_start, h.removed) for h in hunks) == [
+        ("café.py", 2, ("b",)),
+        ("my file.py", 2, ("b",)),
+        ("plain.py", 2, ("b",)),
+    ]

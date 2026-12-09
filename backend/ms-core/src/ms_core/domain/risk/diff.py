@@ -18,8 +18,33 @@ class Hunk:
     added: tuple[str, ...]
 
 
+_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def _unquote(raw: str) -> str:
+    """Undo git's C-style quoting of a path (``core.quotePath``): escapes and octal bytes."""
+    body, out, i = raw[1:-1], bytearray(), 0
+    while i < len(body):
+        char = body[i]
+        if char == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            if nxt in "01234567":
+                out.append(int(body[i + 1 : i + 4], 8))
+                i += 4
+                continue
+            out.append(_ESCAPES.get(nxt, ord(nxt)))
+            i += 2
+            continue
+        out += char.encode("utf-8", "surrogateescape")
+        i += 1
+    return out.decode("utf-8", "surrogateescape")
+
+
 def _strip_prefix(raw: str) -> str | None:
-    raw = raw.rstrip("\n")
+    # git ends a name that contains a space with a TAB, and C-quotes unusual names (review I1).
+    raw = raw.rstrip("\n").removesuffix("\t")
+    if raw.startswith('"') and raw.endswith('"') and len(raw) >= 2:
+        raw = _unquote(raw)
     if raw == "/dev/null":
         return None
     return raw[2:] if raw[:2] in ("a/", "b/") else raw

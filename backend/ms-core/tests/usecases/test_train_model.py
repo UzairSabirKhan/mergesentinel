@@ -1,5 +1,8 @@
 """TrainModel (FR14.5–FR14.10; D-180, D-242, D-249, D-251)."""
 
+import shutil
+import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -107,3 +110,51 @@ def test_uncalibrated_model_saved_not_activated(
     assert "uncalibrated" in result.run.reason
     assert store.list_versions() == [result.run.model_version]
     assert store.load_active() is None
+
+
+TRAIN_HARNESS = """
+import os, sys
+from datetime import UTC, datetime
+def hook(event, args):
+    if event.startswith("socket."):
+        sys.stderr.write(f"NETWORK EVENT: {event}\\n")
+        sys.stderr.flush()
+        os._exit(99)
+sys.addaudithook(hook)
+if sys.argv[1] == "--probe-socket":
+    import socket
+    socket.socket()
+from ms_core.adapters.git_cli import GitCliAdapter
+from ms_core.adapters.model_files import ModelFileStore
+from ms_core.usecases.train_model import TrainModel, TrainingRun
+run = TrainingRun.start("cli", datetime(2026, 12, 9, tzinfo=UTC))
+store = ModelFileStore(sys.argv[2])
+result = TrainModel(GitCliAdapter(sys.argv[1]), store, window_days=30).execute(
+    run, lambda: False, "HEAD"
+)
+print(result.run.status, result.run.reason)
+"""
+
+
+def _guarded(*argv: str) -> list[str]:
+    command = [sys.executable, "-c", TRAIN_HARNESS, *argv]
+    if (
+        shutil.which("unshare")
+        and subprocess.run(["unshare", "-rn", "true"], capture_output=True).returncode == 0
+    ):
+        command = ["unshare", "-rn", *command]  # also covers child processes (git, jscpd)
+    return command
+
+
+def test_training_opens_no_socket(planted: Path, tmp_path: Path) -> None:
+    # Final review I3 (design §5.5): the runtime guard must reach training, jscpd included.
+    probe = subprocess.run(
+        _guarded("--probe-socket", str(tmp_path)), capture_output=True, text=True
+    )
+    assert probe.returncode == 99 and "NETWORK EVENT: socket." in probe.stderr
+    proc = subprocess.run(
+        _guarded(str(planted), str(tmp_path / "store")), capture_output=True, text=True
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "NETWORK EVENT" not in proc.stderr
+    assert proc.stdout.strip() == "succeeded None"

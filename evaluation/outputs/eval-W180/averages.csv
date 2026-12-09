@@ -1,0 +1,5 @@
+model,roc_auc,pr_auc,f1,brier,repositories
+repository-specific,0.7757,0.4436,0.3743,0.1328,3
+generic (leave-one-out),0.7601,0.4549,0.3146,0.1963,3
+size-only,0.7846,0.4583,0.4418,0.1336,3
+majority-class,0.5,0.2365,0.3296,0.1768,3

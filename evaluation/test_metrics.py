@@ -96,3 +96,21 @@ def test_high_confidence_keeps_negatives_and_high_positives() -> None:
 
     rows = _rows([(0, "none"), (1, "low"), (1, "high"), (0, "none")])
     assert high_confidence_indices(rows) == [0, 2, 3]
+
+
+def test_window_comparison_uses_only_shared_repositories() -> None:
+    import pandas as pd
+
+    from evaluation.compare_windows import window_comparison
+
+    def frame(rows: list[tuple[str, str, float]]) -> pd.DataFrame:
+        return pd.DataFrame(rows, columns=["repository", "model", "roc_auc"])
+
+    a = frame([("x", "m", 0.6), ("x", "size-only", 0.7), ("y", "m", 0.9), ("y", "size-only", 0.9)])
+    b = frame([("x", "m", 0.8), ("x", "size-only", 0.7)])
+    out = window_comparison({"365": a, "180": b}, metrics=["roc_auc"])
+    assert out.attrs["repositories"] == ["x"]
+    assert out.loc["m", "roc_auc 365"] == pytest.approx(0.6)
+    assert out.loc["m", "roc_auc 180"] == pytest.approx(0.8)
+    assert out.loc["m", "roc_auc 365 minus size-only"] == pytest.approx(-0.1)
+    assert out.loc["m", "roc_auc 180 minus size-only"] == pytest.approx(0.1)

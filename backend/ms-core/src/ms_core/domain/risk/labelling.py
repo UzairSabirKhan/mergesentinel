@@ -9,7 +9,7 @@ from typing import Literal
 from ms_core.domain.architecture.imports import language_for
 from ms_core.domain.history.units import IntegrationUnit, unit_index
 from ms_core.domain.risk.diff import nonblank_changed_lines, parse_unified_diff
-from ms_core.ports.git import GitRepositoryPort
+from ms_core.ports.git import EMPTY_TREE, GitRepositoryPort
 
 _FIX_WORDS = (
     "fix|fixes|fixed|fixing|bug|bugs|bugfix|bugfixes|patch|patches|patched|hotfix|hotfixes|"
@@ -31,7 +31,6 @@ def is_bug_fix(message_line: str) -> bool:
 # --- SZZ-inspired and revert-based labelling (D-042, D-043, D-099, D-100) ----------------------
 
 
-EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 REVERT_WINDOW_DAYS = 14
 MIN_INTRODUCER_LINES = 3
 _REVERTS = re.compile(r"This reverts commit ([0-9a-f]{7,40})")

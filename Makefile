@@ -11,4 +11,6 @@ test:
 
 lint:
 	.venv/bin/ruff check backend
+	.venv/bin/ruff check --config backend/ms-core/pyproject.toml evaluation scripts
 	.venv/bin/ruff format --check backend
+	.venv/bin/ruff format --check --config backend/ms-core/pyproject.toml evaluation scripts

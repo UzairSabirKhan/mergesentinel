@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, runtime_checkable
 
+# The empty tree (SHA-1 object format): the "base" of a repository's root commit.
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 
 class DefaultBranchUnknown(Exception):
     """``refs/remotes/origin/HEAD`` is not set, so the default branch cannot be found."""

@@ -7,18 +7,18 @@ W, and stage timings. Run: .venv/bin/python -m evaluation.pilot [name ...]
 """
 
 import random
-import sys
 import subprocess
+import sys
 import time
 from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
-
-from evaluation.common import DATA, clone_for_training, is_row
 from ms_core.adapters.git_cli import GitCliAdapter
 from ms_core.domain.history.units import integration_units
 from ms_core.domain.risk.labelling import ChangeLabeller
+
+from evaluation.common import DATA, clone_for_training, is_row
 
 OUT_ROOT = Path(__file__).resolve().parent / "outputs" / "pilot"
 REPOS = {
@@ -37,7 +37,7 @@ def split_counts(rows: pd.DataFrame, labels: dict, snapshot, w: int) -> dict:
     df["label"] = [labels[s].label for s in df["sha"]]
     labelled = df[df["merged_at"] <= snapshot - timedelta(days=w)].sort_values("merged_at")
     n = len(labelled)
-    prod_val = labelled.iloc[int(n * 0.8):]
+    prod_val = labelled.iloc[int(n * 0.8) :]
     prod_train = labelled.iloc[: int(n * 0.8)]
     t = labelled["merged_at"].iloc[int(n * 0.8)] if n else None
     pool = labelled[labelled["merged_at"] <= t - timedelta(days=w)] if n else labelled
@@ -132,12 +132,11 @@ def main(name: str) -> None:
         "",
         "## Labelling (no window limit)",
         f"- Bug-fix units: {stats.fixes} (hand-check sample: fix_sample.csv, 30 lines)",
-        f"- Blamed lines: {stats.blamed_lines}; unmapped: {stats.unmapped_lines} "
-        f"({unmapped:.3%})",
+        f"- Blamed lines: {stats.blamed_lines}; unmapped: {stats.unmapped_lines} ({unmapped:.3%})",
         f"- Reverts found: {stats.reverts}; formats: {stats.revert_formats}",
         f"- Introduce-to-fix delay (days), {len(delays)} pairs: "
         + (", ".join(f"p{int(k * 100)} {v:.1f}" for k, v in q.items()) if len(q) else "none"),
-        f"- Share of pairs within 90 / 180 / 365 days: "
+        "- Share of pairs within 90 / 180 / 365 days: "
         + " / ".join(f"{(delays <= w).mean():.3f}" for w in WINDOWS),
         "",
         "## Positives by window (rows only; spec minimums 30 train / 10 validation)",

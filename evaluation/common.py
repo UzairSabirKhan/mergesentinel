@@ -6,7 +6,7 @@ from pathlib import Path
 from ms_core.adapters.git_cli import GitCliAdapter
 from ms_core.domain.architecture.imports import language_for
 from ms_core.domain.history.units import IntegrationUnit, is_bot
-from ms_core.domain.risk.labelling import EMPTY_TREE
+from ms_core.ports.git import EMPTY_TREE
 
 DATA = Path(__file__).resolve().parents[1].parent / "data"
 

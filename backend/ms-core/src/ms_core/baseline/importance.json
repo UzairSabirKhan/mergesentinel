@@ -1,15 +1,15 @@
 {
-  "author_prior_changes": 0.20107650756835938,
-  "author_recent_changes": 0.1354062408208847,
-  "change_impact": 0.26006078720092773,
-  "delta_complexity": 0.32479003071784973,
-  "delta_coupling": 0.09268096834421158,
-  "delta_duplication": 0.12115935236215591,
-  "file_age_days": 0.23867644369602203,
-  "file_distinct_authors": 0.10454145073890686,
-  "file_prior_changes": 0.1854066401720047,
-  "files_touched": 0.37421804666519165,
-  "lines_added": 1.1109970808029175,
-  "lines_deleted": 0.19880101084709167,
-  "new_edges": 0.0858728438615799
+  "author_prior_changes": 0.2565648853778839,
+  "author_recent_changes": 0.21217846870422363,
+  "change_impact": 0.27037283778190613,
+  "delta_complexity": 0.3597666323184967,
+  "delta_coupling": 0.10004542022943497,
+  "delta_duplication": 0.12984420359134674,
+  "file_age_days": 0.23053966462612152,
+  "file_distinct_authors": 0.10821599513292313,
+  "file_prior_changes": 0.19876690208911896,
+  "files_touched": 0.38522136211395264,
+  "lines_added": 1.067812204360962,
+  "lines_deleted": 0.20118404924869537,
+  "new_edges": 0.0951082780957222
 }

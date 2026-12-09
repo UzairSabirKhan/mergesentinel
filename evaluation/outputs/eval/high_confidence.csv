@@ -1,8 +1,4 @@
 repository,model,test_positives,note
-flask,repository-specific,0,fewer than 10 positives
-flask,generic (leave-one-out),0,fewer than 10 positives
-flask,size-only,0,fewer than 10 positives
-flask,majority-class,0,fewer than 10 positives
 requests,repository-specific,0,fewer than 10 positives
 requests,generic (leave-one-out),0,fewer than 10 positives
 requests,size-only,0,fewer than 10 positives

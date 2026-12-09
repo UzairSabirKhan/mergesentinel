@@ -14,20 +14,16 @@ Snapshots:
 
 | repository   | model                   |   test_rows |   test_positives |   positive_rate |   roc_auc |   pr_auc |   threshold |   precision |   recall |     f1 |   brier |
 |:-------------|:------------------------|------------:|-----------------:|----------------:|----------:|---------:|------------:|------------:|---------:|-------:|--------:|
-| flask        | repository-specific     |         235 |               10 |          0.0426 |    0.856  |   0.2358 |      0.1776 |      0.1373 |   0.7    | 0.2295 |  0.0425 |
-| flask        | generic (leave-one-out) |         235 |               10 |          0.0426 |    0.8676 |   0.2311 |      0.1324 |      0.0746 |   1      | 0.1389 |  0.0554 |
-| flask        | size-only               |         235 |               10 |          0.0426 |    0.8622 |   0.2232 |      0.7366 |      0.25   |   0.5    | 0.3333 |  0.1371 |
-| flask        | majority-class          |         235 |               10 |          0.0426 |    0.5    |   0.0426 |      0.2023 |      0.0426 |   1      | 0.0816 |  0.0663 |
-| requests     | repository-specific     |         275 |               17 |          0.0618 |    0.7063 |   0.1126 |      0.0675 |      0.1096 |   0.9412 | 0.1963 |  0.0587 |
-| requests     | generic (leave-one-out) |         275 |               17 |          0.0618 |    0.7576 |   0.1316 |      0.1419 |      0.14   |   0.8235 | 0.2393 |  0.0624 |
-| requests     | size-only               |         275 |               17 |          0.0618 |    0.8116 |   0.2529 |      0.3108 |      0.375  |   0.1765 | 0.24   |  0.0629 |
-| requests     | majority-class          |         275 |               17 |          0.0618 |    0.5    |   0.0618 |      0.1854 |      0.0618 |   1      | 0.1164 |  0.0733 |
-| express      | repository-specific     |         519 |               63 |          0.1214 |    0.7253 |   0.2315 |      0.188  |      0.2098 |   0.6825 | 0.3209 |  0.1027 |
-| express      | generic (leave-one-out) |         519 |               63 |          0.1214 |    0.743  |   0.2806 |      0.1919 |      0.1897 |   0.7619 | 0.3038 |  0.1103 |
-| express      | size-only               |         519 |               63 |          0.1214 |    0.7054 |   0.2313 |      0.3137 |      0.201  |   0.6349 | 0.3053 |  0.1356 |
-| express      | majority-class          |         519 |               63 |          0.1214 |    0.5    |   0.1214 |      0.2549 |      0.1214 |   1      | 0.2165 |  0.1245 |
+| requests     | repository-specific     |         275 |               14 |          0.0509 |    0.6938 |   0.1103 |      0.087  |      0.1016 |   0.9286 | 0.1831 |  0.0509 |
+| requests     | generic (leave-one-out) |         275 |               14 |          0.0509 |    0.7343 |   0.098  |      0.147  |      0.1087 |   0.7143 | 0.1887 |  0.0575 |
+| requests     | size-only               |         275 |               14 |          0.0509 |    0.7864 |   0.2101 |      0.2884 |      0.25   |   0.1429 | 0.1818 |  0.0553 |
+| requests     | majority-class          |         275 |               14 |          0.0509 |    0.5    |   0.0509 |      0.1726 |      0.0509 |   1      | 0.0969 |  0.0631 |
+| express      | repository-specific     |         519 |               63 |          0.1214 |    0.7124 |   0.2082 |      0.2018 |      0.2209 |   0.5714 | 0.3186 |  0.1041 |
+| express      | generic (leave-one-out) |         519 |               63 |          0.1214 |    0.7334 |   0.2743 |      0.1829 |      0.1887 |   0.7937 | 0.3049 |  0.1135 |
+| express      | size-only               |         519 |               63 |          0.1214 |    0.7054 |   0.2313 |      0.2856 |      0.201  |   0.6349 | 0.3053 |  0.1263 |
+| express      | majority-class          |         519 |               63 |          0.1214 |    0.5    |   0.1214 |      0.2344 |      0.1214 |   1      | 0.2165 |  0.1194 |
 | axios        | repository-specific     |         161 |               64 |          0.3975 |    0.7639 |   0.5819 |      0.2169 |      0.6092 |   0.8281 | 0.702  |  0.218  |
-| axios        | generic (leave-one-out) |         161 |               64 |          0.3975 |    0.7904 |   0.6885 |      0.2096 |      0.8333 |   0.0781 | 0.1429 |  0.3168 |
+| axios        | generic (leave-one-out) |         161 |               64 |          0.3975 |    0.7824 |   0.6797 |      0.1586 |      0.7857 |   0.1719 | 0.2821 |  0.3237 |
 | axios        | size-only               |         161 |               64 |          0.3975 |    0.7846 |   0.6461 |      0.2231 |      0.6351 |   0.7344 | 0.6812 |  0.214  |
 | axios        | majority-class          |         161 |               64 |          0.3975 |    0.5    |   0.3975 |      0.2555 |      0.3975 |   1      | 0.5689 |  0.2597 |
 
@@ -35,23 +31,21 @@ Snapshots:
 
 | model                   |   roc_auc |   pr_auc |     f1 |   brier |   repositories |
 |:------------------------|----------:|---------:|-------:|--------:|---------------:|
-| repository-specific     |    0.7629 |   0.2904 | 0.3622 |  0.1055 |              4 |
-| generic (leave-one-out) |    0.7896 |   0.3329 | 0.2062 |  0.1362 |              4 |
-| size-only               |    0.791  |   0.3384 | 0.39   |  0.1374 |              4 |
-| majority-class          |    0.5    |   0.1558 | 0.2458 |  0.131  |              4 |
+| repository-specific     |    0.7234 |   0.3001 | 0.4012 |  0.1243 |              3 |
+| generic (leave-one-out) |    0.75   |   0.3507 | 0.2586 |  0.1649 |              3 |
+| size-only               |    0.7588 |   0.3625 | 0.3894 |  0.1319 |              3 |
+| majority-class          |    0.5    |   0.1899 | 0.2941 |  0.1474 |              3 |
 
 ## Left out of the averages
 
-None.
+| repository   |   train_positives |   validation_positives |   test_positives | t                         | reason                       |
+|:-------------|------------------:|-----------------------:|-----------------:|:--------------------------|:-----------------------------|
+| flask        |               141 |                     15 |                9 | 2020-05-23T21:05:38+00:00 | fewer than 10 test positives |
 
 ## High-confidence labels only (same models; D-100)
 
 | repository   | model                   |   test_positives | note                    |
 |:-------------|:------------------------|-----------------:|:------------------------|
-| flask        | repository-specific     |                0 | fewer than 10 positives |
-| flask        | generic (leave-one-out) |                0 | fewer than 10 positives |
-| flask        | size-only               |                0 | fewer than 10 positives |
-| flask        | majority-class          |                0 | fewer than 10 positives |
 | requests     | repository-specific     |                0 | fewer than 10 positives |
 | requests     | generic (leave-one-out) |                0 | fewer than 10 positives |
 | requests     | size-only               |                0 | fewer than 10 positives |
@@ -69,36 +63,24 @@ None.
 
 | repository   | model                   |   slice |   rows |   positives |   roc_auc |   pr_auc |
 |:-------------|:------------------------|--------:|-------:|------------:|----------:|---------:|
-| flask        | repository-specific     |       1 |     79 |           3 |    0.8509 |   0.2833 |
-| flask        | repository-specific     |       2 |     78 |           2 |    0.7566 |   0.0878 |
-| flask        | repository-specific     |       3 |     78 |           5 |    0.8986 |   0.5713 |
-| flask        | generic (leave-one-out) |       1 |     79 |           3 |    0.8465 |   0.1778 |
-| flask        | generic (leave-one-out) |       2 |     78 |           2 |    0.8487 |   0.2101 |
-| flask        | generic (leave-one-out) |       3 |     78 |           5 |    0.8986 |   0.5194 |
-| flask        | size-only               |       1 |     79 |           3 |    0.8575 |   0.2765 |
-| flask        | size-only               |       2 |     78 |           2 |    0.8092 |   0.2833 |
-| flask        | size-only               |       3 |     78 |           5 |    0.8932 |   0.3299 |
-| flask        | majority-class          |       1 |     79 |           3 |  nan      | nan      |
-| flask        | majority-class          |       2 |     78 |           2 |  nan      | nan      |
-| flask        | majority-class          |       3 |     78 |           5 |  nan      | nan      |
-| requests     | repository-specific     |       1 |     92 |           5 |    0.7379 |   0.1112 |
-| requests     | repository-specific     |       2 |     92 |           6 |    0.6628 |   0.1011 |
-| requests     | repository-specific     |       3 |     91 |           6 |    0.7333 |   0.2727 |
-| requests     | generic (leave-one-out) |       1 |     92 |           5 |    0.7517 |   0.1147 |
-| requests     | generic (leave-one-out) |       2 |     92 |           6 |    0.7054 |   0.1217 |
-| requests     | generic (leave-one-out) |       3 |     91 |           6 |    0.8    |   0.2992 |
+| requests     | repository-specific     |       1 |     92 |           5 |    0.6667 |   0.0894 |
+| requests     | repository-specific     |       2 |     92 |           6 |    0.686  |   0.1074 |
+| requests     | repository-specific     |       3 |     91 |           3 |    0.8106 |   0.3934 |
+| requests     | generic (leave-one-out) |       1 |     92 |           5 |    0.7402 |   0.1116 |
+| requests     | generic (leave-one-out) |       2 |     92 |           6 |    0.688  |   0.1119 |
+| requests     | generic (leave-one-out) |       3 |     91 |           3 |    0.8447 |   0.24   |
 | requests     | size-only               |       1 |     92 |           5 |    0.7954 |   0.1406 |
 | requests     | size-only               |       2 |     92 |           6 |    0.7422 |   0.1921 |
-| requests     | size-only               |       3 |     91 |           6 |    0.9137 |   0.6264 |
+| requests     | size-only               |       3 |     91 |           3 |    0.928  |   0.7121 |
 | requests     | majority-class          |       1 |     92 |           5 |  nan      | nan      |
 | requests     | majority-class          |       2 |     92 |           6 |  nan      | nan      |
-| requests     | majority-class          |       3 |     91 |           6 |  nan      | nan      |
-| express      | repository-specific     |       1 |    173 |          17 |    0.7304 |   0.2267 |
-| express      | repository-specific     |       2 |    173 |          34 |    0.7795 |   0.4489 |
-| express      | repository-specific     |       3 |    173 |          12 |    0.6925 |   0.1145 |
-| express      | generic (leave-one-out) |       1 |    173 |          17 |    0.7817 |   0.3034 |
-| express      | generic (leave-one-out) |       2 |    173 |          34 |    0.7622 |   0.4905 |
-| express      | generic (leave-one-out) |       3 |    173 |          12 |    0.7557 |   0.1609 |
+| requests     | majority-class          |       3 |     91 |           3 |  nan      | nan      |
+| express      | repository-specific     |       1 |    173 |          17 |    0.7232 |   0.1968 |
+| express      | repository-specific     |       2 |    173 |          34 |    0.773  |   0.3933 |
+| express      | repository-specific     |       3 |    173 |          12 |    0.6563 |   0.1086 |
+| express      | generic (leave-one-out) |       1 |    173 |          17 |    0.7696 |   0.2884 |
+| express      | generic (leave-one-out) |       2 |    173 |          34 |    0.7575 |   0.4776 |
+| express      | generic (leave-one-out) |       3 |    173 |          12 |    0.7588 |   0.1658 |
 | express      | size-only               |       1 |    173 |          17 |    0.7347 |   0.3199 |
 | express      | size-only               |       2 |    173 |          34 |    0.7377 |   0.487  |
 | express      | size-only               |       3 |    173 |          12 |    0.6848 |   0.1089 |
@@ -108,9 +90,9 @@ None.
 | axios        | repository-specific     |       1 |     54 |          14 |    0.6821 |   0.3977 |
 | axios        | repository-specific     |       2 |     54 |          18 |    0.7593 |   0.5116 |
 | axios        | repository-specific     |       3 |     53 |          32 |    0.9167 |   0.9237 |
-| axios        | generic (leave-one-out) |       1 |     54 |          14 |    0.7554 |   0.5604 |
-| axios        | generic (leave-one-out) |       2 |     54 |          18 |    0.7701 |   0.6103 |
-| axios        | generic (leave-one-out) |       3 |     53 |          32 |    0.9048 |   0.935  |
+| axios        | generic (leave-one-out) |       1 |     54 |          14 |    0.7339 |   0.5514 |
+| axios        | generic (leave-one-out) |       2 |     54 |          18 |    0.7747 |   0.6164 |
+| axios        | generic (leave-one-out) |       3 |     53 |          32 |    0.869  |   0.8923 |
 | axios        | size-only               |       1 |     54 |          14 |    0.6946 |   0.4456 |
 | axios        | size-only               |       2 |     54 |          18 |    0.7608 |   0.5383 |
 | axios        | size-only               |       3 |     53 |          32 |    0.9033 |   0.9018 |
@@ -122,16 +104,12 @@ None.
 
 | repository   | model                   |   recall_at_20pct_lines_by_probability |   recall_at_20pct_lines_by_density |
 |:-------------|:------------------------|---------------------------------------:|-----------------------------------:|
-| flask        | repository-specific     |                                 0.3    |                             0.3    |
-| flask        | generic (leave-one-out) |                                 0.2    |                             0.4    |
-| flask        | size-only               |                                 0      |                             0.3    |
-| flask        | majority-class          |                                 0.2    |                             0.3    |
-| requests     | repository-specific     |                                 0.0588 |                             0.9412 |
-| requests     | generic (leave-one-out) |                                 0.2353 |                             0.9412 |
-| requests     | size-only               |                                 0      |                             0.9412 |
-| requests     | majority-class          |                                 0      |                             0.9412 |
-| express      | repository-specific     |                                 0.1587 |                             0.6349 |
-| express      | generic (leave-one-out) |                                 0.127  |                             0.6508 |
+| requests     | repository-specific     |                                 0.0714 |                             0.9286 |
+| requests     | generic (leave-one-out) |                                 0.0714 |                             0.9286 |
+| requests     | size-only               |                                 0      |                             0.9286 |
+| requests     | majority-class          |                                 0      |                             0.9286 |
+| express      | repository-specific     |                                 0.1587 |                             0.619  |
+| express      | generic (leave-one-out) |                                 0.127  |                             0.6667 |
 | express      | size-only               |                                 0.0159 |                             0.5873 |
 | express      | majority-class          |                                 0.4286 |                             0.5873 |
 | axios        | repository-specific     |                                 0.0625 |                             0.625  |

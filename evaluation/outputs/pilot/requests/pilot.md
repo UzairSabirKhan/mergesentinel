@@ -8,19 +8,19 @@ Repository: https://github.com/psf/requests @ 76dfda3dbbe33933fa68700320ad889a3b
 - Single-parent share (squash + single): 0.587
 
 ## Labelling (no window limit)
-- Bug-fix units: 319 (hand-check sample: fix_sample.csv, 30 lines)
-- Blamed lines: 5094; unmapped: 0 (0.000%)
+- Bug-fix units: 312 (hand-check sample: fix_sample.csv, 30 lines)
+- Blamed lines: 935; unmapped: 0 (0.000%)
 - Reverts found: 30; formats: {'Revert "…"': 30}
-- Introduce-to-fix delay (days), 371 pairs: p50 199.8, p75 763.2, p90 2049.4
-- Share of pairs within 90 / 180 / 365 days: 0.358 / 0.493 / 0.644
+- Introduce-to-fix delay (days), 337 pairs: p50 162.8, p75 781.1, p90 2024.1
+- Share of pairs within 90 / 180 / 365 days: 0.371 / 0.507 / 0.656
 
 ## Positives by window (rows only; spec minimums 30 train / 10 validation)
 
 |   W |   labelled_rows |   positives |   prod_train_pos |   prod_val_pos |   eval_train_rows |   eval_train_pos |   eval_val_pos |   eval_test_rows |   eval_test_pos |   rows_lost_to_gap |
 |----:|----------------:|------------:|-----------------:|---------------:|------------------:|-----------------:|---------------:|-----------------:|----------------:|-------------------:|
-|  90 |            1416 |         130 |              122 |              8 |               856 |               96 |             20 |              283 |               8 |                 63 |
-| 180 |            1413 |         164 |              154 |             10 |               836 |              122 |             23 |              282 |              10 |                 85 |
-| 365 |            1371 |         201 |              184 |             17 |               782 |              145 |             21 |              274 |              17 |                119 |
+|  90 |            1416 |         123 |              118 |              5 |               856 |               92 |             20 |              283 |               5 |                 63 |
+| 180 |            1413 |         154 |              147 |              7 |               836 |              115 |             23 |              282 |               7 |                 85 |
+| 365 |            1371 |         187 |              173 |             14 |               782 |              135 |             20 |              274 |              14 |                119 |
 
 ## V-19
 - git-common-dir from the bare repository: /home/claude/data/requests.git
@@ -32,9 +32,9 @@ Repository: https://github.com/psf/requests @ 76dfda3dbbe33933fa68700320ad889a3b
 |                 |   seconds |
 |:----------------|----------:|
 | clone           |       0   |
-| units           |       3.4 |
-| row_filter      |      17.2 |
-| label_unlimited |      15.1 |
-| label_W90       |      11.6 |
-| label_W180      |      13.4 |
-| label_W365      |      13.5 |
+| units           |       3.8 |
+| row_filter      |      18   |
+| label_unlimited |       9.8 |
+| label_W90       |       8.9 |
+| label_W180      |       8.3 |
+| label_W365      |       8.4 |

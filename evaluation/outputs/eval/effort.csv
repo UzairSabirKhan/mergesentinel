@@ -1,14 +1,10 @@
 repository,model,recall_at_20pct_lines_by_probability,recall_at_20pct_lines_by_density
-flask,repository-specific,0.3,0.3
-flask,generic (leave-one-out),0.2,0.4
-flask,size-only,0.0,0.3
-flask,majority-class,0.2,0.3
-requests,repository-specific,0.0588,0.9412
-requests,generic (leave-one-out),0.2353,0.9412
-requests,size-only,0.0,0.9412
-requests,majority-class,0.0,0.9412
-express,repository-specific,0.1587,0.6349
-express,generic (leave-one-out),0.127,0.6508
+requests,repository-specific,0.0714,0.9286
+requests,generic (leave-one-out),0.0714,0.9286
+requests,size-only,0.0,0.9286
+requests,majority-class,0.0,0.9286
+express,repository-specific,0.1587,0.619
+express,generic (leave-one-out),0.127,0.6667
 express,size-only,0.0159,0.5873
 express,majority-class,0.4286,0.5873
 axios,repository-specific,0.0625,0.625

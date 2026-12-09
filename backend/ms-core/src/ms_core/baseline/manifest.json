@@ -1,5 +1,5 @@
 {
-  "best_iteration": 252,
+  "best_iteration": 306,
   "counts": {
     "train": 4752,
     "validation": 1190
@@ -25,17 +25,17 @@
     "train": 30,
     "validation": 10
   },
-  "model_version": "m-0334012a6eed",
+  "model_version": "m-2342b5604711",
   "positive_rate": {
-    "train": 0.191077,
-    "validation": 0.129412
+    "train": 0.183502,
+    "validation": 0.12605
   },
   "repositories": [
     {
       "jscpd_failures": 0,
       "positives_by_confidence": {
         "high": 0,
-        "low": 168
+        "low": 167
       },
       "rows": 1205,
       "single_parent_share": 0.549277,
@@ -53,7 +53,7 @@
       "jscpd_failures": 0,
       "positives_by_confidence": {
         "high": 0,
-        "low": 203
+        "low": 189
       },
       "rows": 1416,
       "single_parent_share": 0.586672,
@@ -71,7 +71,7 @@
       "jscpd_failures": 0,
       "positives_by_confidence": {
         "high": 0,
-        "low": 472
+        "low": 447
       },
       "rows": 2624,
       "single_parent_share": 0.902451,

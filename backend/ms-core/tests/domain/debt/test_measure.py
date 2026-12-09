@@ -10,7 +10,10 @@ from ms_core.domain.debt import measure
 from ms_core.domain.debt.measure import duplication_share, file_complexity, measure_deltas
 from tests.conftest import GitRepo
 
-PY = b"def a(x):\n    if x:\n        return 1\n    for i in range(3):\n        x += i\n    return x\n"
+PY = (
+    b"def a(x):\n    if x:\n        return 1\n"
+    b"    for i in range(3):\n        x += i\n    return x\n"
+)
 TS = b"export const f = (a: number) => a > 1 ? 2 : 3;\n"
 BIG = "".join(f"def f{i}(a, b):\n    c = a * {i} + b\n    return c - {i}\n\n" for i in range(12))
 

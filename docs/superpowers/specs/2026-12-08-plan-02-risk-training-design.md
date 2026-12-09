@@ -1,6 +1,6 @@
 # Plan 02 design: risk-model training and the bundled baseline
 
-Date: 2026-12-08 · Owner: Uzair (Modules 3 and 4; Module 9 FE-4) · Status: DRAFT for approval
+Date: 2026-12-08 · Owner: Uzair (Modules 3 and 4; Module 9 FE-4) · Status: APPROVED by Uzair 2026-12-09 (with the cut line in §8)
 Spec it extends: `docs/specs/01-core-and-cli.md` §8–§9 (all values accepted 2026-12-07).
 Decision-log anchors: D-040–D-044, D-082, D-085, D-099–D-101, D-103–D-111, D-115, D-133,
 D-137, D-180, D-181, D-185, D-197, D-217, D-240–D-243, D-249, D-251, D-253, D-263.
@@ -275,3 +275,14 @@ CPU-only distribution exists, must be checked before it enters the wheelhouse).
   operating systems; the reproducibility test checks it on Linux, Windows is unchecked (V-13).
 - **Evaluation set**: D-185's TypeScript-first repository is not chosen, and licences are
   unchecked (V-15). The baseline uses the four named repositories; the fifth is out of scope here.
+
+## 8. Priorities and cut line (Uzair, 2026-12-09)
+
+Must exist by 2026-12-13: the httpx pilot; the bundled baseline, built and calibrated; the core
+comparison table (repository-specific vs generic leave-one-repository-out vs size-only vs
+majority; ROC-AUC and PR-AUC per repository and averaged; calibration curve and Brier score).
+Checkpoint: once the baseline is committed, Plan 03 starts; evaluation runs alongside.
+Cut first, in this order, if late: W sensitivity, high-confidence subset, time slices,
+effort-aware metric. Each cut is stated in Chapter 4.2 as not run, never estimated.
+httpx's own model needs no extra work here: if V-21 says it qualifies, the demo trains it with
+`msentinel retrain` (Plan 03) through this pipeline.

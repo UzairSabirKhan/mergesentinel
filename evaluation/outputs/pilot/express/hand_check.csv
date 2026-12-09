@@ -1,0 +1,31 @@
+sha,message_line,uzair,review,reason
+f1315b9efa61,fix examples for express 4 (separate middleware),yes,borderline,examples adapted to the Express 4 API change; the old lines were right when written
+f93af823dff0,Fixed typo,no,yes,request.js assigned `date = null` instead of `data = null`: a real code bug
+16fe60125c3f,Fixed mock requests,yes,borderline,fixes the test helper's mock request handling; no product behaviour changes
+8d3934590261,fix(ci): fix npm install --include typo (#6324),no,no,CI workflow only
+c8ddedb8d03a,jade example fixes,yes,no,"style-only edits to an example (require path, comma placement, wrapping)"
+c0739bb8b791,Fixed bug messing with error handlers when listenFD() is called instead of listen(). [thanks guillermo],yes,yes,error handlers broken when listenFD() is used: a real code bug
+a6e23bb71365,Fixed connect dependency version,yes,no,dependency version in package.json
+33d004fb9a50,Fixed MockResponse to match node API,yes,borderline,test mock renamed close() to end() to match the Node API; test infrastructure
+6a40af829378,fix(devdeps): update dev deps (#6211),yes,no,dev dependency updates
+09ccd043f227,Throw Error,yes,yes,"throws an Error object instead of a string (stack trace, instanceof checks)"
+e606d99dc892,Fix res.attachment Unicode filenames in Safari,no,yes,"Content-Disposition filename unquoted, breaking Unicode names in Safari: a real code bug"
+48be9233d820,add res.download() content-disposition on error removal test,yes,no,adds a test only; nothing is fixed (matched on the word 'error')
+14befd6846e3,More specs fixed,yes,yes,method-override called an undefined `param()`: a real code bug
+8559c0e2a403,fix `req.subdomains` when no Host is present,yes,yes,req.subdomains broke without a Host header: a real code bug
+b977ee6160e6,Fix the behavior for setting up routes with * in them.,yes,yes,routes containing * matched incorrectly: a real code bug
+4f7e90ae7092,Fixed hook(),yes,borderline,"hook() now returns its results; documented as new behaviour, so closer to an enhancement"
+08c821944a3b,Fixed routeProvides() spec,yes,yes,crash when a request has no Accept header: a real code bug
+7e666845b6b3,Fixed typo causing cookie() to fail,yes,yes,cookie() wrote to an undefined object and params were shared between requests: real bugs
+929b43ed48ac,Fixed changelog typo,no,no,changelog typo
+47ff7d9dbaca,Fixed doc typo,no,no,documentation typo
+42aeab500b50,Fixed redis session example,yes,borderline,example adapted to the Express 3 API (express() instead of createServer())
+5aa967012001,Fix typo in app.param comment,yes,no,typo in a code comment; no behaviour changes
+062deb66da2a,Fixed route method matching,yes,yes,"the method check in routeMatches was commented out, so any method matched: a real code bug"
+3c5ad753b6b6,"add ""verbose errors"" option to error-pages example",no,no,new option in an example
+228a78136df2,Server#error() no longer requires arity of 4,no,no,"API change (error handler arity and registration), not a fix"
+68290ee87af9,Fix handling of invalid empty URLs,yes,yes,invalid empty URLs mishandled: a real code bug
+5e12bab5ccea,add better error messages for non-functions as middleware,no,no,better error messages for wrong arguments: an enhancement
+cf41a8f25434,Fix app.use to accept array of middleware without path,yes,yes,app.use mishandled an array of middleware without a path: a real code bug
+297ae6fdb47f,removed use of `app.error()` in examples,no,no,examples adapted after app.error() was removed (matched on 'error')
+aceb6ab666b3,Fixed issue where options.cache was always ignored in view.js.,yes,yes,"options.cache was ignored, so views were always cached: a real code bug"

@@ -8,6 +8,7 @@ venv:
 test:
 	$(PY) -m pytest backend/ms-core
 	$(PY) -m pytest backend/ms-cli
+	$(PY) -m pytest -q evaluation/test_metrics.py
 
 lint:
 	.venv/bin/ruff check backend

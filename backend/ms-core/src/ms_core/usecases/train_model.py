@@ -26,6 +26,8 @@ from ms_core.domain.risk.split import production_split
 from ms_core.domain.risk.trainer import InsufficientHistory, ModelTrainer
 from ms_core.ports.git import GitRepositoryPort
 from ms_core.ports.models import ModelStorePort
+from ms_core.ports.results import ResultStorePort
+from ms_core.usecases.record_merge import HistoryRecorder, HistorySummary
 
 DEFAULT_WINDOW_DAYS = 365
 
@@ -51,6 +53,7 @@ class TrainingRun:
 class TrainResult:
     run: TrainingRun
     rows: list[Row] = field(default_factory=list)
+    history: HistorySummary | None = None
 
 
 class TrainModel:
@@ -60,22 +63,35 @@ class TrainModel:
         store: ModelStorePort,
         window_days: int = DEFAULT_WINDOW_DAYS,
         repository_url: str = "local",
+        results: ResultStorePort | None = None,
     ) -> None:
         self._git = git
         self._store = store
         self._window = window_days
         self._url = repository_url
+        self._results = results
+        self._history: HistorySummary | None = None
 
     def execute(
         self, run: TrainingRun, cancelled: Callable[[], bool], tip: str = "HEAD"
     ) -> TrainResult:
         started = time.perf_counter()
+        self._history = None
         try:
-            return self._train(run, cancelled, tip, started)
+            result = self._train(run, cancelled, tip, started)
         except TrainingCancelled:
-            return TrainResult(replace(run, status="failed", reason="cancelled"))
+            result = TrainResult(replace(run, status="failed", reason="cancelled"))
         except Exception as exc:  # any failure keeps the current model (FR14.9)
-            return TrainResult(replace(run, status="failed", reason=str(exc) or type(exc).__name__))
+            result = TrainResult(
+                replace(run, status="failed", reason=str(exc) or type(exc).__name__)
+            )
+        result = replace(result, history=self._history)
+        if self._results is not None:  # every run is recorded (FR14.10)
+            manifest = None
+            if result.run.model_version is not None:
+                manifest = self._store.load(result.run.model_version).manifest
+            self._results.save_training_run(result.run, manifest)
+        return result
 
     def _model_in_use(self) -> str:
         """The model scoring changes after this run (SDD training_runs.model_type)."""
@@ -87,7 +103,12 @@ class TrainModel:
         git = self._git
         units = integration_units(git, git.resolve(tip))
         labels, label_stats = ChangeLabeller().label(git, units, self._window, cancelled)
-        rows, dataset_stats = build_dataset(git, units, labels, cancelled)
+        recorder = HistoryRecorder(git, self._results) if self._results is not None else None
+        rows, dataset_stats = build_dataset(
+            git, units, labels, cancelled, recorder.on_unit if recorder else None
+        )
+        if recorder is not None:  # history is kept even if training fails below (spec §9)
+            self._history = recorder.finish()
         splits = production_split(rows, units[-1].merged_at, self._window)
         check_dataset(splits.train, splits.validation, [])
         trainer = ModelTrainer()

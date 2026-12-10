@@ -1,0 +1,92 @@
+"""Recording merge history (SDD RecordMerge, AD-8/SQ-9; D-248, D-263, D-264; FR13.1–FR13.4).
+
+The CLI records history only while TrainModel replays the default branch (D-263): each replayed
+integration unit with no merge record gets one, with its raw component deltas and the
+violating edges it introduced and resolved (the same policy check with base and head swapped).
+Policies and configuration are read at the unit's parent, as a live change reads them at its
+merge base (FR12.15). After the replay, ``finish`` fixes the CDI reference statistics (the oldest
+200 merges, recomputed while fewer exist) and computes every merge's Limited-mode CDI.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import ms_core.domain.debt.cdi as cdi
+from ms_core.domain.debt.cdi import CdiCalculator, is_edge_violation
+from ms_core.domain.policy.evaluator import PolicyEvaluator
+from ms_core.domain.policy.layers import assign_layers
+from ms_core.domain.risk.dataset import UnitReplay
+from ms_core.ports.git import GitRepositoryPort
+from ms_core.ports.results import MergeRecord, ResultStorePort, ViolationEdge
+from ms_core.usecases.analyze_change import load_policies
+
+
+@dataclass(frozen=True)
+class HistorySummary:
+    merges_recorded: int
+    total_merges: int
+
+
+class HistoryRecorder:
+    def __init__(self, git: GitRepositoryPort, store: ResultStorePort) -> None:
+        self._git = git
+        self._store = store
+        self._evaluator = PolicyEvaluator()
+        self._calculator = CdiCalculator()
+        self.recorded = 0
+
+    def on_unit(self, replay: UnitReplay) -> None:
+        if self._store.find_merge(replay.unit.sha) is not None:
+            return
+        config, policy_set, _ = load_policies(self._git, replay.base)
+        introduced = [
+            v
+            for v in self._evaluator.new_violations(
+                policy_set, replay.base_graph, replay.head_graph, config
+            )
+            if is_edge_violation(v)
+        ]
+        resolved = [
+            v.identity()
+            for v in self._evaluator.new_violations(
+                policy_set, replay.head_graph, replay.base_graph, config
+            )
+            if is_edge_violation(v)
+        ]
+        layers, _ = assign_layers(replay.head_graph.files | replay.base_graph.files, policy_set)
+        edges = [
+            ViolationEdge(
+                v.rule_id, v.source, v.target, layers.get(v.source),
+                None if v.rule_id.startswith("package:") else layers.get(v.target),
+                v.severity, replay.unit.sha,
+            )
+            for v in introduced
+        ]  # fmt: skip
+        deltas = self._calculator.deltas(replay.deltas, introduced)
+        record = MergeRecord(replay.unit.sha, replay.base, replay.unit.merged_at, deltas)
+        self._store.save_merge(record, edges, resolved)
+        self.recorded += 1
+
+    def finish(self) -> HistorySummary:
+        history = self._store.history()
+        if not history:
+            return HistorySummary(self.recorded, 0)
+        current = self._store.current_cdi_parameters()
+        stale = current is None or (
+            current[1].reference_merges < cdi.REFERENCE_MERGES
+            and len(history) > current[1].reference_merges
+        )
+        if stale:
+            params = self._calculator.parameters_from([m.deltas for m in history])
+            pid = self._store.save_cdi_parameters(params)
+            todo = history
+        else:
+            pid, params = current  # type: ignore[misc]
+            done = {sha for sha, _, _ in self._store.cdi_history()}
+            todo = [m for m in history if m.sha not in done]
+        for merge in todo:
+            self._store.save_merge_cdi(
+                merge.sha, self._calculator.compute(merge.deltas, params), pid
+            )
+        return HistorySummary(self.recorded, len(history))

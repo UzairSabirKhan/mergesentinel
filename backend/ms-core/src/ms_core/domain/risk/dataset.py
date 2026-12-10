@@ -12,7 +12,7 @@ from datetime import datetime
 
 from ms_core.domain.architecture.analyzer import ArchitectureAnalyzer
 from ms_core.domain.architecture.graph import DependencyGraph
-from ms_core.domain.debt.measure import RawDeltas
+from ms_core.domain.debt.measure import RawDeltas, measure_deltas
 from ms_core.domain.history.features import HistoryIndex
 from ms_core.domain.history.units import IntegrationUnit, integration_units, is_bot
 from ms_core.domain.risk.features import FeatureVector, compute_features
@@ -36,6 +36,19 @@ class Row:
     deltas: RawDeltas
 
 
+@dataclass(frozen=True)
+class UnitReplay:
+    """One replayed integration unit, handed to the history recorder (D-263, SDD SQ-12)."""
+
+    unit: IntegrationUnit
+    base: str
+    head: str
+    base_graph: DependencyGraph
+    head_graph: DependencyGraph
+    changed: list[ChangedFile]
+    deltas: RawDeltas
+
+
 @dataclass
 class DatasetStats:
     units: int = 0
@@ -55,6 +68,7 @@ def build_dataset(
     units: list[IntegrationUnit],
     labels: dict[str, UnitLabel],
     cancelled: Callable[[], bool],
+    on_unit: Callable[[UnitReplay], None] | None = None,
 ) -> tuple[list[Row], DatasetStats]:
     analyzer = ArchitectureAnalyzer()
     history = HistoryIndex.build(git, units)
@@ -73,6 +87,9 @@ def build_dataset(
         base_graph, graph = graph, head_graph
         if is_bot(unit.author_name, unit.author_email):
             stats.bots += 1
+            if on_unit is not None:  # every first-parent unit is recorded (D-248)
+                deltas = measure_deltas(git, base, unit.sha, changed, base_graph, head_graph)
+                on_unit(UnitReplay(unit, base, unit.sha, base_graph, head_graph, changed, deltas))
             continue
         if position > 0:
             as_of = units[position - 1].merged_at
@@ -84,6 +101,8 @@ def build_dataset(
             git, base, unit.sha, base_graph, head_graph, changed,
             unit.author_email, history, as_of, upto=position,
         )  # fmt: skip
+        if on_unit is not None:
+            on_unit(UnitReplay(unit, base, unit.sha, base_graph, head_graph, changed, deltas))
         if features.as_dict()["files_touched"] == 0:
             stats.no_supported += 1
             continue

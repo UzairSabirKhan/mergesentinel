@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
+
+import numpy as np
 
 from ms_core.domain.debt.measure import RawDeltas
 from ms_core.domain.policy.violation import Violation
@@ -31,6 +34,11 @@ SD_FLOORS: dict[str, float] = {
 REFERENCE_MERGES = 200
 MIN_HISTORY = 30
 Z_CLIP = 3.0
+WINDOWS = ("7d", "30d", "90d", "last50")
+_WINDOW_DAYS = {"7d": 7, "30d": 30, "90d": 90}
+LAST_N = 50
+SCALED_MAD = 1.4826  # MAD → SD under normality (Leys et al. 2013)
+SUDDEN_K = 2.5  # Leys et al. 2013, "moderately conservative"
 _EDGE_RULES = ("deny:", "closed:", "package:")
 
 
@@ -69,6 +77,44 @@ class CdiRecord:
     provisional: bool
 
 
+def _median_mad(values: np.ndarray) -> tuple[float, float]:
+    """Median and scaled MAD of ``values``."""
+    median = float(np.median(values))
+    return median, SCALED_MAD * float(np.median(np.abs(values - median)))
+
+
+def _window_starts(times: list[datetime], window: str) -> list[int]:
+    """For each merge position i, the first position inside the window ending at merge i:
+    the last 50 merges, or the merges in (t_i - d, t_i]. Two pointers, O(n)."""
+    if window == "last50":
+        return [max(0, i - LAST_N + 1) for i in range(len(times))]
+    if window not in _WINDOW_DAYS:
+        raise ValueError(f"unknown window {window!r}; expected one of {', '.join(WINDOWS)}")
+    span = timedelta(days=_WINDOW_DAYS[window])
+    starts, lo = [], 0
+    for t in times:
+        while times[lo] <= t - span:
+            lo += 1
+        starts.append(lo)
+    return starts
+
+
+def _classify(
+    window_values: np.ndarray, window_mean: float, cdis: np.ndarray, past_means: np.ndarray
+) -> str:
+    median, mad = _median_mad(cdis)
+    if float(window_values.max()) > median + SUDDEN_K * mad:
+        return "sudden_degradation_event"
+    if past_means.size == 0:
+        return "stable"
+    centre, spread = _median_mad(past_means)
+    if window_mean > centre + spread:
+        return "gradually_degrading"
+    if window_mean < centre - spread:
+        return "improving"
+    return "stable"
+
+
 class CdiCalculator:
     def deltas(self, raw: RawDeltas, new_violations: list[Violation]) -> CdiDeltas:
         """The four Limited-mode components; ΔArchViolations = new violating edges (D-112)."""
@@ -98,3 +144,57 @@ class CdiCalculator:
             standardised[name] = max(-Z_CLIP, min(Z_CLIP, z))
         value = sum(p.weights[name] * standardised[name] for name in COMPONENTS)
         return CdiRecord("limited", deltas, standardised, value, p.provisional)
+
+    def degradation_state(
+        self, history: list[tuple[datetime, float]], window: str, as_of: datetime
+    ) -> str | None:
+        """The window's state as of ``as_of`` (spec §5; D-053, D-114, FR13.4).
+
+        ``history`` is (merged_at, CDI) oldest first. None below 30 merges up to ``as_of``; an
+        empty window is stable; a window CDI above median + 2.5 scaled MAD of every CDI up to
+        ``as_of`` is a Sudden Degradation Event; otherwise the window mean is compared with the
+        median and scaled MAD of the same window's mean at every earlier merge position.
+        """
+        upto = [(t, v) for t, v in history if t <= as_of]
+        if window not in WINDOWS:
+            raise ValueError(f"unknown window {window!r}; expected one of {', '.join(WINDOWS)}")
+        if len(upto) < MIN_HISTORY:
+            return None
+        times = [t for t, _ in upto]
+        values = np.array([v for _, v in upto], dtype=float)
+        means = self._window_means(times, values, window)
+        if window == "last50":
+            lo = max(0, len(upto) - LAST_N)
+        else:
+            lo = next((i for i, t in enumerate(times) if t > as_of - timedelta(
+                days=_WINDOW_DAYS[window])), len(times))  # fmt: skip
+        if lo == len(times):
+            return "stable"
+        current = values[lo:]
+        earlier = len(times) - 1 if times[-1] == as_of else len(times)
+        return _classify(current, float(current.mean()), values, means[:earlier])
+
+    def degradation_states(
+        self, history: list[tuple[datetime, float]], window: str
+    ) -> list[str | None]:
+        """``degradation_state`` as of each merge in ``history`` (oldest first), in one pass over
+        prefix sums for the window means."""
+        times = [t for t, _ in history]
+        values = np.array([v for _, v in history], dtype=float)
+        starts = _window_starts(times, window)
+        means = self._window_means(times, values, window)
+        states: list[str | None] = []
+        for i in range(len(history)):
+            if i + 1 < MIN_HISTORY:
+                states.append(None)
+                continue
+            window_values = values[starts[i] : i + 1]
+            states.append(_classify(window_values, float(means[i]), values[: i + 1], means[:i]))
+        return states
+
+    @staticmethod
+    def _window_means(times: list[datetime], values: np.ndarray, window: str) -> np.ndarray:
+        prefix = np.concatenate(([0.0], np.cumsum(values)))
+        starts = np.array(_window_starts(times, window))
+        ends = np.arange(1, len(values) + 1)
+        return (prefix[ends] - prefix[starts]) / (ends - starts)

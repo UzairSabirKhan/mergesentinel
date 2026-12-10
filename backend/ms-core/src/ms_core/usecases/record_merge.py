@@ -89,4 +89,15 @@ class HistoryRecorder:
             self._store.save_merge_cdi(
                 merge.sha, self._calculator.compute(merge.deltas, params), pid
             )
+        self._set_degradation_states(history)
         return HistorySummary(self.recorded, len(history))
+
+    def _set_degradation_states(self, history: list[MergeRecord]) -> None:
+        """Each merge's 30-day state as of that merge (spec §5, §9); only changed states are
+        written, so a retrain that adds nothing writes nothing."""
+        cdis = sorted(self._store.cdi_history(), key=lambda row: row[1])
+        states = self._calculator.degradation_states([(t, v) for _, t, v in cdis], "30d")
+        stored = {m.sha: m.degradation_state for m in history}
+        for (sha, _, _), state in zip(cdis, states, strict=True):
+            if stored.get(sha) != state:
+                self._store.set_degradation_state(sha, state)

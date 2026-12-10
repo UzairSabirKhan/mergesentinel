@@ -30,6 +30,7 @@ def test_retrain_prints_summary_and_exit0(work: Repo, capsys) -> None:
     assert re.search(r"^Calibration: calibrated \(bundled baseline\)$", out, re.M)
     assert re.search(r"^Model age: \d+ days?$", out, re.M)
     assert "Merges recorded: 1 new, 1 in history" in out
+    assert "Degradation (30 days): insufficient history (1 of 30 merges)" in out
 
 
 def test_retrain_too_few_positives_exit0(work: Repo, capsys) -> None:
@@ -64,3 +65,12 @@ def test_retrain_model_dir_override(work: Repo, capsys, tmp_path: Path) -> None:
     code, _, _ = run(capsys, "--model-dir", str(tmp_path / "elsewhere"))
     assert code == 0
     assert (tmp_path / "elsewhere" / "results.db").exists()
+
+
+def test_degradation_label() -> None:
+    from ms_cli.retrain_cmd import degradation_label
+
+    assert degradation_label("sudden_degradation_event", 40) == "Sudden Degradation Event"
+    assert degradation_label("gradually_degrading", 40) == "Gradually Degrading"
+    assert degradation_label("stable", 40) == "Stable"
+    assert degradation_label(None, 12) == "insufficient history (12 of 30 merges)"

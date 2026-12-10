@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import ms_core.domain.debt.cdi as cdi
+from ms_core.domain.config import Config
 from ms_core.domain.debt.cdi import CdiCalculator, is_edge_violation
 from ms_core.domain.policy.evaluator import PolicyEvaluator
 from ms_core.domain.policy.layers import assign_layers
@@ -90,7 +91,20 @@ class HistoryRecorder:
                 merge.sha, self._calculator.compute(merge.deltas, params), pid
             )
         self._set_degradation_states(history)
+        self._save_erosion_states(history)
         return HistorySummary(self.recorded, len(history))
+
+    def _save_erosion_states(self, history: list[MergeRecord]) -> None:
+        """Erosion per layer pair for every window, as of the latest merge, with the thresholds
+        configured at that merge (spec §5)."""
+        latest = max(history, key=lambda m: m.merged_at)
+        config = load_policies(self._git, latest.sha)[0] if self._git is not None else Config()
+        edges = self._store.edges()
+        self._store.save_erosion_states([
+            state
+            for window in cdi.WINDOWS
+            for state in self._evaluator.erosion(edges, history, window, latest.merged_at, config)
+        ])  # fmt: skip
 
     def _set_degradation_states(self, history: list[MergeRecord]) -> None:
         """Each merge's 30-day state as of that merge (spec §5, §9); only changed states are

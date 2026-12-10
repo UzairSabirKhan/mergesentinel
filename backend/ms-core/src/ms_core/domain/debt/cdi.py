@@ -99,6 +99,17 @@ def _window_starts(times: list[datetime], window: str) -> list[int]:
     return starts
 
 
+def window_start(times: list[datetime], window: str, as_of: datetime) -> int:
+    """Index of the first merge (``times`` oldest first, all ≤ ``as_of``) in the window ending at
+    ``as_of``: the last 50 merges, or those in (as_of − d, as_of]. ``len(times)`` if empty."""
+    if window == "last50":
+        return max(0, len(times) - LAST_N)
+    if window not in _WINDOW_DAYS:
+        raise ValueError(f"unknown window {window!r}; expected one of {', '.join(WINDOWS)}")
+    cutoff = as_of - timedelta(days=_WINDOW_DAYS[window])
+    return next((i for i, t in enumerate(times) if t > cutoff), len(times))
+
+
 def _classify(
     window_values: np.ndarray, window_mean: float, cdis: np.ndarray, past_means: np.ndarray
 ) -> str:
@@ -156,18 +167,12 @@ class CdiCalculator:
         median and scaled MAD of the same window's mean at every earlier merge position.
         """
         upto = [(t, v) for t, v in history if t <= as_of]
-        if window not in WINDOWS:
-            raise ValueError(f"unknown window {window!r}; expected one of {', '.join(WINDOWS)}")
+        times = [t for t, _ in upto]
+        lo = window_start(times, window, as_of)  # validates the window name
         if len(upto) < MIN_HISTORY:
             return None
-        times = [t for t, _ in upto]
         values = np.array([v for _, v in upto], dtype=float)
         means = self._window_means(times, values, window)
-        if window == "last50":
-            lo = max(0, len(upto) - LAST_N)
-        else:
-            lo = next((i for i, t in enumerate(times) if t > as_of - timedelta(
-                days=_WINDOW_DAYS[window])), len(times))  # fmt: skip
         if lo == len(times):
             return "stable"
         current = values[lo:]

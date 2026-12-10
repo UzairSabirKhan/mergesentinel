@@ -116,3 +116,16 @@ def test_policy_path_outside_repository_C002() -> None:
     config, issues = load_config("policies: [../x.apl, /etc/y.apl, ok.apl]\n")
     assert [i.code for i in issues] == ["C002", "C002"]
     assert config.policies == ("ok.apl",)
+
+
+def test_erosion_thresholds() -> None:
+    text = "erosion:\n  eroding_above: 2\n  recovering_below: -1\n  bogus: 1\n"
+    config, issues = load_config(text, "ms-config.yaml")
+    assert (config.erosion_eroding_above, config.erosion_recovering_below) == (2, -1)
+    assert [(i.code, i.line, i.message) for i in issues] == [
+        ("C002", 4, "unknown key 'erosion.bogus' (ignored)")
+    ]
+    assert (Config().erosion_eroding_above, Config().erosion_recovering_below) == (0, 0)
+    bad, issues = load_config("erosion:\n  eroding_above: lots\n", "ms-config.yaml")
+    assert bad.erosion_eroding_above == 0
+    assert issues[0].message == "'erosion.eroding_above' must be an integer, got 'lots'"

@@ -1,15 +1,18 @@
 """PolicyEvaluator (CD-4b): APL and built-in rules, reporting only new violations (D-063, D-094)."""
 
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Iterable
+from datetime import datetime
 
 from ms_core.domain.architecture import builtins
 from ms_core.domain.architecture.graph import DependencyGraph, is_package
 from ms_core.domain.config import SEVERITIES, Config
+from ms_core.domain.debt.cdi import MIN_HISTORY, window_start
 from ms_core.domain.policy.ast import DenyRule
 from ms_core.domain.policy.layers import assign_layers
 from ms_core.domain.policy.policy_set import PolicySet
 from ms_core.domain.policy.violation import Violation
+from ms_core.ports.results import ErosionState, MergeRecord, ViolationEdge
 
 __all__ = ["PolicyEvaluator", "Violation"]
 
@@ -19,6 +22,17 @@ def _sort_key(v: Violation) -> tuple[int, str, str, str]:
 
 
 class PolicyEvaluator:
+    def erosion(
+        self,
+        edges: list[ViolationEdge],
+        merges: list[MergeRecord],
+        window: str,
+        as_of: datetime,
+        config: Config,
+    ) -> list[ErosionState]:
+        """Erosion per layer pair (SDD CD-4b PolicyEvaluator.erosion); see ``erosion``."""
+        return erosion(edges, merges, window, as_of, config)
+
     def violations(
         self, policy_set: PolicySet, graph: DependencyGraph, config: Config
     ) -> set[Violation]:
@@ -191,3 +205,46 @@ def _new_pair(
             if b_file not in base_reach[a_file]:
                 return a_file, b_file
     return None
+
+
+def erosion(
+    edges: list[ViolationEdge],
+    merges: list[MergeRecord],
+    window: str,
+    as_of: datetime,
+    config: Config,
+) -> list[ErosionState]:
+    """Erosion per layer pair over one window (D-096, D-264, FR13.3; spec §5).
+
+    flow = violating edges introduced − resolved by merges in the window (the velocity);
+    stock = edges open at ``as_of``. Pairs need both layers, so package and unlayered edges
+    are left out. Not classified (empty) below 30 merges up to ``as_of``.
+    """
+    upto = sorted((m for m in merges if m.merged_at <= as_of), key=lambda m: m.merged_at)
+    lo = window_start([m.merged_at for m in upto], window, as_of)
+    if len(upto) < MIN_HISTORY:
+        return []
+    position = {m.sha: i for i, m in enumerate(upto)}
+    flow: Counter[tuple[str, str]] = Counter()
+    stock: Counter[tuple[str, str]] = Counter()
+    pairs: set[tuple[str, str]] = set()
+    for e in edges:
+        introduced = position.get(e.introduced)
+        if e.source_layer is None or e.target_layer is None or introduced is None:
+            continue
+        pair = (e.source_layer, e.target_layer)
+        pairs.add(pair)
+        resolved = position.get(e.resolved) if e.resolved is not None else None
+        flow[pair] += (introduced >= lo) - (resolved is not None and resolved >= lo)
+        stock[pair] += resolved is None
+    states = []
+    for pair in sorted(pairs):
+        f = flow[pair]
+        if f > config.erosion_eroding_above:
+            state = "eroding"
+        elif f < config.erosion_recovering_below:
+            state = "recovering"
+        else:
+            state = "stable"
+        states.append(ErosionState(*pair, window, f, stock[pair], state, upto[-1].sha))
+    return states

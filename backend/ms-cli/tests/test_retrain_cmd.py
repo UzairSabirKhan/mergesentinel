@@ -31,6 +31,7 @@ def test_retrain_prints_summary_and_exit0(work: Repo, capsys) -> None:
     assert re.search(r"^Model age: \d+ days?$", out, re.M)
     assert "Merges recorded: 1 new, 1 in history" in out
     assert "Degradation (30 days): insufficient history (1 of 30 merges)" in out
+    assert "Erosion (30 days): insufficient history (1 of 30 merges)" in out
 
 
 def test_retrain_too_few_positives_exit0(work: Repo, capsys) -> None:
@@ -74,3 +75,22 @@ def test_degradation_label() -> None:
     assert degradation_label("gradually_degrading", 40) == "Gradually Degrading"
     assert degradation_label("stable", 40) == "Stable"
     assert degradation_label(None, 12) == "insufficient history (12 of 30 merges)"
+
+
+def test_erosion_lines() -> None:
+    from ms_core.ports.results import ErosionState
+
+    from ms_cli.retrain_cmd import erosion_lines
+
+    states = [
+        ErosionState("api", "data", "30d", 3, 5, "eroding", "m"),
+        ErosionState("api", "data", "7d", 1, 5, "eroding", "m"),
+        ErosionState("service", "api", "30d", -1, 0, "recovering", "m"),
+        ErosionState("ui", "data", "30d", 1, 2, "eroding", "m"),
+    ]
+    assert erosion_lines(states, 40) == [
+        "Eroding: api -> data (+3 edges, 5 open)",
+        "Eroding: ui -> data (+1 edges, 2 open)",
+    ]
+    assert erosion_lines(states[2:3], 40) == ["Erosion (30 days): no eroding layer pairs"]
+    assert erosion_lines([], 12) == ["Erosion (30 days): insufficient history (12 of 30 merges)"]

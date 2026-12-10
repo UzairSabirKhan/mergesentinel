@@ -30,6 +30,8 @@ class Config:
     risk_bands: tuple[float, float, float] = (0.30, 0.60, 0.85)
     summaries_enabled: bool = False
     teams: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    erosion_eroding_above: int = 0  # flow above this: eroding (spec §5)
+    erosion_recovering_below: int = 0  # flow below this: recovering
 
 
 class _Loader:
@@ -122,6 +124,7 @@ def _apply(ctx: _Loader, root: Node) -> tuple[Config, list[PolicyIssue]]:
         "risk_bands": _risk_bands,
         "summaries": _summaries,
         "teams": _teams,
+        "erosion": _erosion,
     }
     for key, key_node, value_node in top:
         handler = handlers.get(key)
@@ -213,6 +216,20 @@ def _risk_bands(ctx: _Loader, node: Node) -> None:
         return
     if ok:
         ctx.values["risk_bands"] = (medium, high, critical)
+
+
+def _any_int(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _erosion(ctx: _Loader, node: Node) -> None:
+    for key, key_node, value_node in ctx.mapping(node, "erosion") or []:
+        if key in ("eroding_above", "recovering_below"):
+            value = ctx.typed(value_node, f"erosion.{key}", _any_int, "an integer")
+            if value is not None:
+                ctx.values[f"erosion_{key}"] = value
+        else:
+            ctx.unknown(key_node, f"erosion.{key}")
 
 
 def _summaries(ctx: _Loader, node: Node) -> None:

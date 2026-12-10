@@ -15,6 +15,7 @@ from ms_core.adapters.git_cli import GitCliAdapter
 from ms_core.domain.debt.cdi import MIN_HISTORY
 from ms_core.domain.risk.model import MIN_TRAIN_POSITIVES, MIN_VALIDATION_POSITIVES
 from ms_core.ports.git import DefaultBranchUnknown, GitCommandError
+from ms_core.ports.results import ErosionState
 from ms_core.usecases.train_model import TrainingRun, TrainModel
 
 from ms_cli.analyze_cmd import EXIT_ERROR, EXIT_OK, _age_days, _error, days
@@ -27,6 +28,22 @@ def degradation_label(state: str | None, merges: int) -> str:
     if state is None:
         return f"insufficient history ({merges} of {MIN_HISTORY} merges)"
     return " ".join(word.capitalize() for word in state.split("_"))
+
+
+def erosion_lines(states: list[ErosionState], merges: int) -> list[str]:
+    """Each eroding layer pair over 30 days (spec §9), or why there is none."""
+    if merges < MIN_HISTORY:
+        return [f"Erosion (30 days): insufficient history ({merges} of {MIN_HISTORY} merges)"]
+    eroding = sorted(
+        (s for s in states if s.window == "30d" and s.state == "eroding"),
+        key=lambda s: (s.source_layer, s.target_layer),
+    )
+    if not eroding:
+        return ["Erosion (30 days): no eroding layer pairs"]
+    return [
+        f"Eroding: {s.source_layer} -> {s.target_layer} (+{s.flow} edges, {s.stock} open)"
+        for s in eroding
+    ]
 
 
 def run_retrain(args: argparse.Namespace) -> int:
@@ -88,5 +105,6 @@ def run_retrain(args: argparse.Namespace) -> int:
         merges = results.history()
         latest = merges[-1].degradation_state if merges else None
         lines.append(f"Degradation (30 days): {degradation_label(latest, len(merges))}")
+        lines += erosion_lines(results.erosion_states(), len(merges))
     print("\n".join(lines))
     return EXIT_OK

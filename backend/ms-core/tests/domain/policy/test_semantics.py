@@ -77,3 +77,25 @@ def test_valid_policy_has_no_issues_and_keeps_allows() -> None:
     assert ps.issues == ()
     assert ps.allows == frozenset({("a", "b")})
     assert ps.closed_layers() == frozenset({"a"})
+
+
+import pytest  # noqa: E402
+
+from ms_core.domain.architecture.graph import DependencyGraph  # noqa: E402
+from ms_core.domain.config import Config  # noqa: E402
+from ms_core.domain.policy.evaluator import PolicyEvaluator  # noqa: E402
+
+
+@pytest.mark.parametrize("arrow", ["->>", "->"])
+def test_self_deny_is_e005(arrow: str) -> None:
+    # Plan 03 Task 1: a deny from a layer to itself can only be a mistake, because dependencies
+    # inside a layer are always allowed (D-094). The rule is dropped.
+    ps = build((P, f'layer a = "src/a/**"\ndeny a {arrow} a\n'))
+    assert [(i.code, i.line, i.message) for i in ps.issues] == [
+        ("E005", 2, "layer 'a' cannot deny itself: dependencies inside a layer are always allowed")
+    ]
+    graph = DependencyGraph(
+        frozenset({"src/a/x.py", "src/a/y.py"}), frozenset({("src/a/x.py", "src/a/y.py")})
+    )
+    empty = DependencyGraph(frozenset({"src/a/x.py", "src/a/y.py"}), frozenset())
+    assert PolicyEvaluator().new_violations(ps, empty, graph, Config()) == []

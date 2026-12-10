@@ -27,7 +27,9 @@ def build_policy_set(files: list[PolicyFile], default_deny_severity: str) -> Pol
     """Merge policy files into one namespace and run the semantic checks (D-094, D-246).
 
     E002 conflicting allow/deny (reported on the later line; the allow is dropped, because deny
-    beats allow), E003 undeclared layer, E004 duplicate layer (the first declaration is kept).
+    beats allow), E003 undeclared layer, E004 duplicate layer (the first declaration is kept),
+    E005 a deny from a layer to itself, direct or transitive (dependencies inside a layer are
+    always allowed, D-094, so the rule can only be a mistake; it is dropped).
     Statements with an issue are left out, so evaluation uses only error-free statements.
     """
     issues: list[PolicyIssue] = [issue for f in files for issue in f.issues]
@@ -55,6 +57,14 @@ def build_policy_set(files: list[PolicyFile], default_deny_severity: str) -> Pol
         if missing is not None:
             message = f"undeclared layer '{missing}'"
             issues.append(PolicyIssue("E003", rule.line, message, rule.file))
+        elif (
+            isinstance(rule, DenyRule) and not rule.target_is_package and rule.source == rule.target
+        ):
+            message = (
+                f"layer '{rule.source}' cannot deny itself: "
+                "dependencies inside a layer are always allowed"
+            )
+            issues.append(PolicyIssue("E005", rule.line, message, rule.file))
         else:
             declared.append(rule)
 

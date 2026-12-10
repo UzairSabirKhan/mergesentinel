@@ -1,5 +1,6 @@
 """TrainModel (FR14.5–FR14.10; D-180, D-242, D-249, D-251)."""
 
+import re
 import shutil
 import subprocess
 import sys
@@ -89,13 +90,20 @@ def test_failed_training_keeps_current_model(planted: Path, tmp_path: Path) -> N
     assert store.load_active().version == first.run.model_version
 
 
-def test_empty_history_insufficient(tmp_path: Path) -> None:
+def test_too_few_positives_keeps_baseline_and_succeeds(tmp_path: Path) -> None:
+    # Plan 03 spec §10 (Uzair): too few positives is a Succeeded run that keeps the baseline and
+    # records the counts against the minimum (FR14.6); msentinel retrain exits 0.
     repo = tmp_path / "small"
     planted_repository(repo, rounds=3)
     result, store = train(repo, tmp_path / "store")
-    assert result.run.status == "failed"
-    assert result.run.reason.startswith("insufficient history")
+    assert result.run.status == "succeeded"
+    assert result.run.model_type == "baseline"
+    assert re.fullmatch(
+        r"baseline kept: \d+ training / \d+ validation positives \(minimum 30 / 10\)",
+        result.run.reason,
+    )
     assert store.load_active() is None
+    assert store.list_versions() == []
 
 
 def test_uncalibrated_model_saved_not_activated(
@@ -108,6 +116,7 @@ def test_uncalibrated_model_saved_not_activated(
     result, store = train(planted, tmp_path)
     assert result.run.status == "succeeded"
     assert "uncalibrated" in result.run.reason
+    assert result.run.model_type == "baseline"  # the model in use after the run (SDD 3.27)
     assert store.list_versions() == [result.run.model_version]
     assert store.load_active() is None
 

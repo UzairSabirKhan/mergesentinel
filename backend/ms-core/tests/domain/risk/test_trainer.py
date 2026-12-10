@@ -160,3 +160,29 @@ def test_trainer_on_v1_columns_ignores_the_rest() -> None:
 def test_trainer_rejects_unknown_feature_names() -> None:
     with pytest.raises(ValueError, match="unknown feature"):
         ModelTrainer(("x",))
+
+
+def test_calibration_curve_bins() -> None:
+    # Plan 03 Task 2 (D-181, SDD risk_models.calibration_curve): 10 equal-width bins of calibrated
+    # probability on validation; empty bins omitted; ascending.
+    import xgboost as xgb
+
+    train, validation = synthetic(600, 1), synthetic(300, 2)
+    trainer = ModelTrainer()
+    booster = trainer.train(train, validation)
+    calibration = trainer.calibrate(booster, validation)
+    curve = trainer.calibration_curve(booster, validation, calibration)
+    x = np.array([r.features.values for r in validation])
+    margins = booster.predict(xgb.DMatrix(x, feature_names=list(trainer.feature_names)),
+                              output_margin=True)  # fmt: skip
+    p = np.array([calibration.probability(float(m)) for m in margins])
+    y = np.array([r.label for r in validation])
+    assert sum(b["n"] for b in curve) == 300
+    assert [b["lower"] for b in curve] == sorted(b["lower"] for b in curve)
+    for b in curve:
+        upper_ok = (p < b["upper"]) | ((b["upper"] == 1.0) & (p <= 1.0))
+        inside = (p >= b["lower"]) & upper_ok
+        assert b["n"] == int(inside.sum()) > 0
+        assert b["predicted"] == pytest.approx(float(p[inside].mean()))
+        assert b["observed"] == pytest.approx(float(y[inside].mean()))
+        assert round(b["upper"] - b["lower"], 10) == 0.1

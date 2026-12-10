@@ -16,9 +16,14 @@ from ms_core.domain.risk.dataset import Row, build_dataset, check_dataset
 from ms_core.domain.risk.features import FEATURE_SCHEMA_VERSION
 from ms_core.domain.risk.labelling import ChangeLabeller, TrainingCancelled
 from ms_core.domain.risk.manifest import build_manifest, repository_section
-from ms_core.domain.risk.model import RiskModel, model_version
+from ms_core.domain.risk.model import (
+    MIN_TRAIN_POSITIVES,
+    MIN_VALIDATION_POSITIVES,
+    RiskModel,
+    model_version,
+)
 from ms_core.domain.risk.split import production_split
-from ms_core.domain.risk.trainer import ModelTrainer
+from ms_core.domain.risk.trainer import InsufficientHistory, ModelTrainer
 from ms_core.ports.git import GitRepositoryPort
 from ms_core.ports.models import ModelStorePort
 
@@ -72,6 +77,10 @@ class TrainModel:
         except Exception as exc:  # any failure keeps the current model (FR14.9)
             return TrainResult(replace(run, status="failed", reason=str(exc) or type(exc).__name__))
 
+    def _model_in_use(self) -> str:
+        """The model scoring changes after this run (SDD training_runs.model_type)."""
+        return "repository-specific" if self._store.load_active() is not None else "baseline"
+
     def _train(
         self, run: TrainingRun, cancelled: Callable[[], bool], tip: str, started: float
     ) -> TrainResult:
@@ -82,9 +91,28 @@ class TrainModel:
         splits = production_split(rows, units[-1].merged_at, self._window)
         check_dataset(splits.train, splits.validation, [])
         trainer = ModelTrainer()
-        booster = trainer.train(splits.train, splits.validation)
+        try:
+            booster = trainer.train(splits.train, splits.validation)
+        except InsufficientHistory as exc:
+            # Too few positives keeps the baseline: a Succeeded run (FR14.6; Plan 03 spec §10).
+            reason = (
+                f"baseline kept: {exc.train_positives} training / {exc.validation_positives} "
+                f"validation positives (minimum {MIN_TRAIN_POSITIVES} / {MIN_VALIDATION_POSITIVES})"
+            )
+            return TrainResult(
+                replace(
+                    run,
+                    status="succeeded",
+                    model_type=self._model_in_use(),
+                    training_changes=len(splits.train) + len(splits.validation),
+                    positives=exc.train_positives + exc.validation_positives,
+                    reason=reason,
+                ),
+                rows,
+            )
         calibration = trainer.calibrate(booster, splits.validation)
         importance = trainer.importance(booster, splits.validation)
+        curve = trainer.calibration_curve(booster, splits.validation, calibration)
         if cancelled():
             raise TrainingCancelled("cancelled before saving")
         booster_json = bytes(booster.save_raw("json"))
@@ -105,6 +133,7 @@ class TrainModel:
             },
             counts={"train": len(splits.train), "validation": len(splits.validation)},
         )  # fmt: skip
+        manifest["calibration_curve"] = curve
         model = RiskModel(
             version=model_version(booster_json, calibration),
             schema_version=FEATURE_SCHEMA_VERSION,
@@ -127,6 +156,7 @@ class TrainModel:
             replace(
                 run,
                 status="succeeded",
+                model_type=self._model_in_use(),
                 training_changes=len(splits.train) + len(splits.validation),
                 positives=train_pos + val_pos,
                 reason=reason,

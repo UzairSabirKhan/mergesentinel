@@ -150,3 +150,22 @@ class ModelTrainer:
         contributions = booster.predict(_dmatrix(x_val, self.feature_names), pred_contribs=True)
         mean_abs = np.abs(contributions[:, : len(self.feature_names)]).mean(axis=0)
         return {name: float(v) for name, v in zip(self.feature_names, mean_abs, strict=True)}
+
+    def calibration_curve(
+        self, booster: xgb.Booster, validation_rows: list[Row], calibration: Calibration
+    ) -> list[dict]:
+        """Predicted against observed bug rate on validation, in 10 equal-width bins of calibrated
+        probability; empty bins are omitted (D-181, FR10.6; SDD risk_models.calibration_curve)."""
+        x_val, y_val = _matrix(validation_rows, self._columns)
+        margins = booster.predict(_dmatrix(x_val, self.feature_names), output_margin=True)
+        p = np.array([calibration.probability(float(m)) for m in margins])
+        index = np.minimum((p * 10).astype(int), 9)
+        curve = []
+        for b in range(10):
+            inside = index == b
+            if inside.any():
+                curve.append({
+                    "lower": b / 10, "upper": (b + 1) / 10, "n": int(inside.sum()),
+                    "predicted": float(p[inside].mean()), "observed": float(y_val[inside].mean()),
+                })  # fmt: skip
+        return curve

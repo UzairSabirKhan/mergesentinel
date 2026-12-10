@@ -119,10 +119,13 @@ def window_start(times: list[datetime], window: str, as_of: datetime) -> int:
 
 
 def _classify(
-    window_values: np.ndarray, window_mean: float, cdis: np.ndarray, past_means: np.ndarray
+    merge_cdi: float | None, window_mean: float, cdis: np.ndarray, past_means: np.ndarray
 ) -> str:
+    """``merge_cdi`` is the CDI of the merge at as_of (None between merges). Only that merge
+    can be sudden (Uzair, final review: per merge, not any merge in the window, which on
+    heavy-tailed histories flagged a month after every large merge)."""
     median, mad = _median_mad(cdis)
-    if float(window_values.max()) > median + SUDDEN_K * mad:
+    if merge_cdi is not None and merge_cdi > median + SUDDEN_K * mad:
         return "sudden_degradation_event"
     if past_means.size == 0:
         return "stable"
@@ -170,9 +173,10 @@ class CdiCalculator:
         """The window's state as of ``as_of`` (spec §5; D-053, D-114, FR13.4).
 
         ``history`` is (merged_at, CDI) oldest first. None below 30 merges up to ``as_of``; an
-        empty window is stable; a window CDI above median + 2.5 scaled MAD of every CDI up to
-        ``as_of`` is a Sudden Degradation Event; otherwise the window mean is compared with the
-        median and scaled MAD of the same window's mean at every earlier merge position.
+        empty window is stable; the merge at ``as_of`` is a Sudden Degradation Event when its own
+        CDI is above median + 2.5 scaled MAD of every CDI up to ``as_of``; otherwise the window
+        mean is compared with the median and scaled MAD of the same window's mean at every
+        earlier merge position.
         """
         upto = [(t, v) for t, v in history if t <= as_of]
         times = [t for t, _ in upto]
@@ -183,9 +187,10 @@ class CdiCalculator:
         means = self._window_means(times, values, window)
         if lo == len(times):
             return "stable"
-        current = values[lo:]
-        earlier = len(times) - 1 if times[-1] == as_of else len(times)
-        return _classify(current, float(current.mean()), values, means[:earlier])
+        at_merge = times[-1] == as_of
+        earlier = len(times) - 1 if at_merge else len(times)
+        merge_cdi = float(values[-1]) if at_merge else None
+        return _classify(merge_cdi, float(values[lo:].mean()), values, means[:earlier])
 
     def degradation_states(
         self, history: list[tuple[datetime, float]], window: str
@@ -198,15 +203,14 @@ class CdiCalculator:
             return []
         times = [t for t, _ in history]
         values = np.array([v for _, v in history], dtype=float)
-        starts = _window_starts(times, window)
         means = self._window_means(times, values, window)
         states: list[str | None] = []
         for i in range(len(history)):
             if i + 1 < MIN_HISTORY:
                 states.append(None)
                 continue
-            window_values = values[starts[i] : i + 1]
-            states.append(_classify(window_values, float(means[i]), values[: i + 1], means[:i]))
+            current = float(values[i])
+            states.append(_classify(current, float(means[i]), values[: i + 1], means[:i]))
         return states
 
     @staticmethod

@@ -97,7 +97,7 @@ weights (D-111/D-134: post-demo pooled run).
 | CDI band | This change's CDI against the recorded Limited-mode CDIs: ≤ median → good; ≤ 90th percentile → fair; above → poor |
 | Violation band | No new violations → good; only low/medium → fair; any high/critical → poor |
 | PR Quality Category | Worst of the three: good → `high`, fair → `medium`, poor → `low` (SDD stores `low`/`medium`/`high`; shown as "High / Medium / Low Quality") |
-| Sudden Degradation Event | A merge in the window whose CDI is above median + 2.5 × scaled MAD of the recorded merges' CDIs (Leys et al. 2013); only merges with a measured change count (see §10, final review) |
+| Sudden Degradation Event | The merge itself has a CDI above median + 2.5 × scaled MAD of the recorded merges' CDIs (Leys et al. 2013); only merges with a measured change count (see §11) |
 | Gradually Degrading / Improving | The window's mean CDI is more than 2 scaled MADs above / below the median of the same window's mean over past positions; otherwise Stable (was 1; changed at final review) |
 | Scaled MAD | MAD × 1.4826 (assumption stated to Uzair, not contradicted) |
 | Windows | 7, 30, 90 days and the last 50 changes **[call: the change count]**; default shown: 30 days |
@@ -317,3 +317,8 @@ output wording within the SDD figure's layout, test fixtures, and the order of t
    degradation line), M6 (unreadable results database gives delete-and-retrain advice).
 4. **Mockup M4 vs the quality rule:** the approved worst-band rule stands; the Chapter 1–2
    mockup is to be corrected.
+5. **Sudden Degradation Event is per merge** (2.5 kept). With option (a) alone, httpx still
+   read 63% of measured merges as sudden: its CDIs are heavy-tailed (16% beyond 2.5 scaled MAD)
+   and the window rule flagged a whole month after each large merge. Measured on httpx's stored
+   history: window rule 63% / 56% / 51% at K = 2.5 / 3.0 / 3.5; per-merge rule 10% / 8% / 6%.
+   A merge after a spike now reads from the window mean (usually Gradually Degrading).

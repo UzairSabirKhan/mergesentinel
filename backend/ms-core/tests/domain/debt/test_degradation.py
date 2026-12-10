@@ -7,7 +7,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from ms_core.adapters.memory_results import InMemoryResultStore
-from ms_core.domain.debt.cdi import GRADUAL_K, WINDOWS, CdiCalculator, CdiDeltas
+from ms_core.domain.debt.cdi import (
+    GRADUAL_K,
+    WINDOWS,
+    CdiCalculator,
+    CdiDeltas,
+    window_start,
+)
 from ms_core.ports.results import MergeRecord
 from ms_core.usecases.record_merge import HistoryRecorder
 
@@ -53,8 +59,16 @@ def test_empty_window_stable() -> None:
 
 def test_spike_is_sudden_event() -> None:
     assert state(noise(40) + [5.0]) == "sudden_degradation_event"
-    # the spike is still inside the 7-day window six days later
-    assert state(noise(40) + [5.0] + noise(6)) == "sudden_degradation_event"
+
+
+def test_sudden_is_per_merge() -> None:
+    """Only the merge whose own CDI crosses the line is sudden (Uzair, final review): six days
+    later the spike still lifts the window mean, which reads as gradual, not sudden."""
+    assert state(noise(40) + [5.0] + noise(6)) == "gradually_degrading"
+    # a merge without a CDI of its own at as_of (between merges) is never sudden
+    assert state(noise(40) + [5.0], as_of=T0 + timedelta(days=40, hours=12)) != (
+        "sudden_degradation_event"
+    )
 
 
 def test_rising_mean_gradual() -> None:
@@ -75,11 +89,14 @@ def test_noise_is_stable() -> None:
 
 
 def test_last50_window() -> None:
-    values = noise(80)
-    values[35] = 5.0  # inside the last 50 merges as of day 79, outside 7 and 30 days
-    assert state(values, "last50") == "sudden_degradation_event"
-    assert state(values, "30d") != "sudden_degradation_event"
-    assert state(values, "7d") != "sudden_degradation_event"
+    """last50 counts merges; the others count days, (as_of - d, as_of]."""
+    times = [t for t, _ in daily(noise(80))]
+    as_of = times[-1]
+    assert window_start(times, "last50", as_of) == 30
+    assert window_start(times, "30d", as_of) == 50
+    assert window_start(times, "7d", as_of) == 73
+    assert window_start(times, "7d", as_of + timedelta(days=30)) == 80  # empty window
+    assert state(noise(80), "last50") == "stable"
 
 
 def test_unknown_window_rejected() -> None:

@@ -145,6 +145,14 @@ class UnsupportedSchema(Exception):
     """The results database was written by another version of msentinel."""
 
 
+def _text(value: str | None) -> str | None:
+    """SQLite text must be valid UTF-8; a path that is not (surrogate-escaped by git_cli) is
+    stored with its undecodable bytes written as \\xNN, as the CLI prints it."""
+    if value is None:
+        return None
+    return value.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+
+
 def _id() -> str:
     return uuid.uuid4().hex
 
@@ -297,15 +305,15 @@ class SqliteResultStore:
                 self.connection.execute(
                     "UPDATE violation_edges SET resolved_merge_id=? WHERE rule_id=? AND "
                     "source_file=? AND target_file=? AND resolved_merge_id IS NULL",
-                    (merge_id, rule_id, source, target),
+                    (merge_id, rule_id, _text(source), _text(target)),
                 )
             for edge in introduced:
                 self.connection.execute(
                     "INSERT OR IGNORE INTO violation_edges (id, rule_id, source_file, target_file, "
                     "source_layer, target_layer, severity, introduced_merge_id) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (_id(), edge.rule_id, edge.source_file, edge.target_file, edge.source_layer,
-                     edge.target_layer, edge.severity, merge_id),
+                    (_id(), edge.rule_id, _text(edge.source_file), _text(edge.target_file),
+                     edge.source_layer, edge.target_layer, edge.severity, merge_id),
                 )  # fmt: skip
 
     def history(self) -> list[MergeRecord]:
@@ -452,7 +460,11 @@ class SqliteResultStore:
                     "INSERT INTO report_violations (id, report_id, rule_id, severity, "
                     "source_file, line, target_file, message, suggested_fix) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (_id(), rid, *asdict(v).values()),
+                    (
+                        _id(),
+                        rid,
+                        *(_text(x) if isinstance(x, str) else x for x in asdict(v).values()),
+                    ),
                 )
         return rid
 

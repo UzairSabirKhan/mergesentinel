@@ -66,6 +66,9 @@ def test_audit_hook_detects_a_socket(tmp_path: Path) -> None:
 
 
 def test_commands_open_no_socket(work: Repo) -> None:
+    retrain = run_guarded(work.path, "retrain", "--base", "origin/main")
+    assert retrain.returncode == 0, retrain.stderr
+    assert "NETWORK EVENT" not in retrain.stderr
     work.commit({"src/api/x.py": "from src.data import y\nimport requests\n"})
     analyze = run_guarded(work.path, "analyze")
     assert analyze.returncode in (0, 1), analyze.stderr
@@ -86,6 +89,13 @@ def _network_namespace_available() -> bool:
     not _network_namespace_available(), reason="unprivileged network namespaces unavailable"
 )
 def test_analyze_runs_in_network_namespace(work: Repo) -> None:
+    retrain = subprocess.run(
+        ["unshare", "-rn", sys.executable, "-m", "ms_cli.main", "retrain", "--base", "origin/main"],
+        cwd=work.path,
+        capture_output=True,
+        text=True,
+    )
+    assert retrain.returncode == 0, retrain.stderr
     work.commit({"src/api/x.py": "from src.data import y\n"})
     proc = subprocess.run(
         ["unshare", "-rn", sys.executable, "-m", "ms_cli.main", "analyze"],

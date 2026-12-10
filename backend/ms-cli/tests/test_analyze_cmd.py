@@ -20,7 +20,7 @@ def test_analyze_reports_closed_layer_violation_exit_1(work: Repo, capsys) -> No
     work.commit({"src/api/x.py": "from src.services import s\nfrom src.data import y\n"})
     code, out, _ = run(capsys)
     assert code == 1
-    assert "closed:api src/api/x.py -> src/data/y.py" in out
+    assert "closed:api" in out and "src/api/x.py -> src/data/y.py" in out
     assert "New violations: 1" in out
 
 
@@ -42,7 +42,7 @@ def test_no_supported_file_changes_exit_0(work: Repo, capsys) -> None:
     code, out, _ = run(capsys)
     assert code == 0
     assert "New violations: 0" in out
-    assert "Change Impact Score: 0.000" in out
+    assert "Change Impact Score: 0.00" in out
 
 
 def test_no_commits_beyond_merge_base(work: Repo, capsys) -> None:
@@ -95,7 +95,7 @@ def test_changed_policy_file_validated_reported_not_applied(work: Repo, capsys) 
     )
     code, out, _ = run(capsys)
     assert code == 1
-    assert "closed:api src/api/x.py -> src/data/y.py" in out
+    assert "closed:api" in out and "src/api/x.py -> src/data/y.py" in out
     assert "Policy files changed in this PR; current policies were applied" in out
     assert "policies/architecture.apl:6: E003 undeclared layer 'nowhere'" in out
 
@@ -177,7 +177,7 @@ def test_policies_read_at_merge_base_not_head(work: Repo, capsys) -> None:
     _advance_main(work, {"policies/architecture.apl": POLICY + "allow api -> data\n"})
     code, out, _ = run(capsys)
     assert code == 1
-    assert "closed:api src/api/x.py -> src/data/y.py" in out
+    assert "closed:api" in out and "src/api/x.py -> src/data/y.py" in out
 
 
 def test_exit_1_on_new_violation(work: Repo, capsys) -> None:
@@ -242,3 +242,80 @@ def test_non_utf8_file_name_does_not_crash(work: Repo, capsys) -> None:
     code, out, err = run(capsys)
     assert code == 1, err
     assert "closed:api" in out
+
+
+LAYOUT = [
+    r"Base: origin/main \(merge base [0-9a-f]{7}\)  Model: baseline, \d+ days? old",
+    r"Risk: 0\.\d\d \((Low|Medium|High|Critical)\)",
+    r"  \S+ = \S+ +[+-]\d+\.\d\d",
+    r"  \S+ = \S+ +[+-]\d+\.\d\d",
+    r"  \S+ = \S+ +[+-]\d+\.\d\d",
+    r"Change Impact Score: \d\.\d\d",
+    r"New violations: 1",
+]
+
+
+def test_analyze_prints_report_layout(work: Repo, capsys) -> None:
+    # Plan 03 Task 9 (SRS Figure 2.8.1.2; spec §9): this order, no reviewers line.
+    import re
+
+    work.commit({"src/api/x.py": "from src.services import s\nfrom src.data import y\n"})
+    code, out, _ = run(capsys)
+    lines = out.splitlines()
+    for pattern, line in zip(LAYOUT, lines, strict=False):
+        assert re.fullmatch(pattern, line), (pattern, line)
+    assert re.fullmatch(r"  HIGH +src/api/x\.py:\d+  closed:api", lines[7])
+    assert "CDI unavailable: run msentinel retrain" in out
+    assert re.search(r"^PR Quality Category: (High|Medium|Low)$", out, re.M)
+    assert lines[-1] == "Exit status: 1 (new violations found)"
+    assert "reviewer" not in out.lower()
+    assert code == 1
+
+
+def test_analyze_after_retrain_shows_cdi(work: Repo, capsys) -> None:
+    import re
+
+    from ms_cli.main import main
+
+    assert main(["retrain", "--base", "origin/main"]) == 0
+    capsys.readouterr()
+    work.commit({"src/api/x.py": "from src.services import s\nfrom src.data import y\n"})
+    code, out, _ = run(capsys)
+    assert re.search(r"^CDI delta: [+-]\d+\.\d\d \(Limited Debt Mode, provisional\)$", out, re.M)
+    assert code == 1
+
+
+def test_analyze_stores_report_row(work: Repo, capsys) -> None:
+    import sqlite3
+
+    work.commit({"src/api/x.py": "from src.services import s\nfrom src.data import y\n"})
+    run(capsys)
+    db = sqlite3.connect(work.path / ".git" / "mergesentinel" / "results.db")
+    rows = db.execute("SELECT branch, risk_band, quality_category FROM reports").fetchall()
+    assert len(rows) == 1 and rows[0][0] == "feature"
+    assert db.execute("SELECT rule_id FROM report_violations").fetchall() == [("closed:api",)]
+
+
+def test_bad_schema_exit2(work: Repo, capsys) -> None:
+    import sqlite3
+
+    work.commit({"src/api/x.py": "from src.services import s\n"})
+    run(capsys)
+    path = work.path / ".git" / "mergesentinel" / "results.db"
+    db = sqlite3.connect(path)
+    db.execute("UPDATE meta SET value='0' WHERE key='schema_version'")
+    db.commit()
+    code, out, err = run(capsys)
+    assert (code, out) == (2, "")
+    assert err == (
+        f"msentinel: results database schema 0 is not supported; delete {path.resolve()} "
+        "and run msentinel retrain\n"
+    )
+
+
+def test_model_dir_override(work: Repo, capsys, tmp_path) -> None:
+    work.commit({"src/api/x.py": "from src.services import s\n"})
+    code, _, _ = run(capsys, "--model-dir", str(tmp_path / "elsewhere"))
+    assert code == 0
+    assert (tmp_path / "elsewhere" / "results.db").exists()
+    assert not (work.path / ".git" / "mergesentinel").exists()

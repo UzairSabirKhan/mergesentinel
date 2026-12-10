@@ -14,6 +14,7 @@ from ms_core.usecases.validate_policy import CONFIG_FILE, ValidatePolicy
 from ms_cli import __version__
 from ms_cli.analyze_cmd import run_analyze
 from ms_cli.repo import find_repo_root, read_text
+from ms_cli.retrain_cmd import run_retrain
 
 EXIT_OK, EXIT_FINDINGS, EXIT_ERROR = 0, 1, 2
 
@@ -70,7 +71,23 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument(
         "--base", help="branch to compare against (default: the branch origin/HEAD points to)"
     )
+    analyze.add_argument(
+        "--model-dir", type=Path, help="keep results and models here instead of .git/mergesentinel"
+    )
     analyze.set_defaults(handler=run_analyze)
+
+    retrain = commands.add_parser(
+        "retrain",
+        help="train a repository-specific risk model from the default branch's history",
+        description="Exit 0 when the run succeeds (also when the baseline is kept), 2 on error.",
+    )
+    retrain.add_argument(
+        "--base", help="branch to train on (default: the branch origin/HEAD points to)"
+    )
+    retrain.add_argument(
+        "--model-dir", type=Path, help="keep results and models here instead of .git/mergesentinel"
+    )
+    retrain.set_defaults(handler=run_retrain)
 
     policy = commands.add_parser("policy", help="work with Architecture Policy Language files")
     policy_commands = policy.add_subparsers(dest="policy_command", required=True, metavar="<sub>")

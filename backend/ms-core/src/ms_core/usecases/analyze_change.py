@@ -6,18 +6,24 @@ A change that edits them gets the edited files validated at head and reported, n
 invalid part still runs (FR12.13). Plan 02 extends the result; the class name stays.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from ms_core.domain.architecture.analyzer import ArchitectureAnalyzer
 from ms_core.domain.architecture.graph import DependencyGraph
 from ms_core.domain.architecture.impact import ChangeImpact
 from ms_core.domain.config import Config, load_config
+from ms_core.domain.debt.cdi import CdiCalculator, CdiRecord
 from ms_core.domain.policy.errors import PolicyIssue
 from ms_core.domain.policy.evaluator import PolicyEvaluator, Violation
 from ms_core.domain.policy.layers import assign_layers
 from ms_core.domain.policy.parser import parse_apl
 from ms_core.domain.policy.policy_set import PolicySet, build_policy_set
+from ms_core.domain.quality import classify
+from ms_core.domain.risk.model import RiskModel
+from ms_core.domain.risk.scorer import RiskAssessment, RiskScorer
 from ms_core.ports.git import ChangedFile, GitCommandError, GitRepositoryPort
+from ms_core.ports.models import ModelStorePort
+from ms_core.ports.results import ReportRecord, ReportViolation, ResultStorePort
 
 CONFIG_FILE = "ms-config.yaml"
 
@@ -27,6 +33,9 @@ class AnalysisContext:
     git: GitRepositoryPort
     analyzer: ArchitectureAnalyzer = field(default_factory=ArchitectureAnalyzer)
     evaluator: PolicyEvaluator = field(default_factory=PolicyEvaluator)
+    models: ModelStorePort | None = None  # None: architecture only (policy-only callers)
+    results: ResultStorePort | None = None
+    branch: str = ""
 
 
 @dataclass(frozen=True)
@@ -44,6 +53,60 @@ class ArchitectureResult:
     @property
     def has_changes(self) -> bool:
         return self.base != self.head
+
+
+CDI_UNAVAILABLE = "CDI unavailable: run msentinel retrain"
+
+
+@dataclass(frozen=True)
+class GovernanceReport(ArchitectureResult):
+    """The full report of one change (SDD CD-2 GovernanceReport; FR16.1: the CLI prints the same
+    results as the hosted comment, except the AI summary). Reviewers are deferred (Plan 03
+    non-goal) and the CLI never has a summary (NullSummary, D-200)."""
+
+    risk: RiskAssessment | None = None
+    cdi: CdiRecord | None = None
+    cdi_unavailable: str | None = None
+    quality_category: str | None = None
+    reviewers: tuple = ()
+    summary_status: str = "unavailable"
+    custom_rule_results: tuple = ()
+
+
+def report_record(report: GovernanceReport, branch: str) -> ReportRecord:
+    """The stored form of a report (SDD Table 3.19 / CLI ``reports``)."""
+    risk, cdi = report.risk, report.cdi
+    issues = report.config_issues + report.changed_policy_issues
+    return ReportRecord(
+        branch=branch,
+        base_sha=report.base,
+        head_sha=report.head,
+        model_version=risk.model_version if risk else None,
+        risk_probability=risk.probability if risk else None,
+        risk_band=risk.band if risk else None,
+        top_contributions=[list(c) for c in risk.contributions] if risk else [],
+        change_impact=asdict(report.change_impact),
+        cdi_value=cdi.value if cdi else None,
+        cdi_mode=cdi.mode if cdi else None,
+        cdi_provisional=cdi.provisional if cdi else None,
+        cdi_deltas={"raw": cdi.raw.as_dict(), "standardised": cdi.standardised} if cdi else None,
+        quality_category=report.quality_category,
+        reviewers=list(report.reviewers),
+        summary={"status": report.summary_status, "reason": "no AI summary offline"},
+        config_errors=[asdict(i) for i in issues] or None,
+        violations=[
+            ReportViolation(
+                v.rule_id,
+                v.severity,
+                v.source,
+                v.line,
+                None if v.rule_id.startswith("builtin:") else v.target,
+                v.message,
+                v.suggested_fix or None,
+            )
+            for v in report.new_violations
+        ],  # fmt: skip
+    )
 
 
 class _NotUtf8:
@@ -89,14 +152,12 @@ def load_policies(git: GitRepositoryPort, rev: str) -> tuple[Config, PolicySet, 
 
 
 class AnalyzeChange:
-    def execute(
-        self, default_branch: str, head: str, context: AnalysisContext
-    ) -> ArchitectureResult:
+    def execute(self, default_branch: str, head: str, context: AnalysisContext) -> GovernanceReport:
         git = context.git
         head_sha = git.resolve(head)
         base = git.merge_base(default_branch, head_sha)
         if base == head_sha:
-            return ArchitectureResult(base, head_sha, [], ChangeImpact(0.0, 0, 0, 0), [], False, [])
+            return GovernanceReport(base, head_sha, [], ChangeImpact(0.0, 0, 0, 0), [], False, [])
 
         config, policy_set, issues = load_policies(git, base)
         changed = git.changed_files(base, head_sha)
@@ -114,7 +175,7 @@ class AnalyzeChange:
         _, overlap_warnings = assign_layers(head_graph.files, policy_set)
         violations = context.evaluator.new_violations(policy_set, base_graph, head_graph, config)
         impact = context.analyzer.change_impact(base_graph, head_graph, changed)
-        return ArchitectureResult(
+        report = GovernanceReport(
             base=base,
             head=head_sha,
             new_violations=violations,
@@ -125,3 +186,35 @@ class AnalyzeChange:
             changed_policy_issues=changed_policy_issues,
             skipped_files=sorted(head_graph.skipped),
         )
+        if context.models is None:
+            return report
+        # The raw deltas are risk features, so they are computed once and shared (SDD SQ-4).
+        scorer = RiskScorer()
+        features, raw = scorer.features(git, base, head_sha, base_graph, head_graph, changed)
+        model, kind, retraining_needed = _choose_model(context.models)
+        risk = scorer.score(features, model, config.risk_bands, kind, retraining_needed)
+        calculator = CdiCalculator()
+        stored = context.results.current_cdi_parameters() if context.results else None
+        cdi = None
+        if stored is not None:
+            cdi = calculator.compute(calculator.deltas(raw, violations), stored[1])
+        history = [v for _, _, v in context.results.cdi_history()] if context.results else []
+        report = replace(
+            report,
+            risk=risk,
+            cdi=cdi,
+            cdi_unavailable=None if cdi is not None else CDI_UNAVAILABLE,
+            quality_category=classify(risk.band, cdi.value if cdi else None, history, violations),
+        )
+        if context.results is not None:
+            context.results.save_report(report_record(report, context.branch))
+        return report
+
+
+def _choose_model(models: ModelStorePort) -> tuple[RiskModel, str, bool]:
+    """The active repository model; otherwise the bundled baseline, flagging retraining when an
+    active model exists but cannot be used (schema mismatch or missing files, D-241)."""
+    active = models.load_active()
+    if active is not None:
+        return active, "repository-specific", False
+    return models.load_baseline(), "baseline", models.active_version() is not None

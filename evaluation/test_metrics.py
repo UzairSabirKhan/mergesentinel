@@ -130,3 +130,13 @@ def test_dataset_cache_key_changes_with_the_mining_code(tmp_path) -> None:
     names = {p.name for p in MINING_SOURCES}
     assert {"labelling.py", "diff.py", "units.py", "features.py", "git_cli.py"} <= names
     assert all(p.exists() for p in MINING_SOURCES)
+
+
+def test_adoption_requires_strictly_higher_validation_pr_auc() -> None:
+    # Schema-v2 design: v2 is adopted only if the pooled baseline's validation PR-AUC is
+    # strictly higher with v2 than with v1 (decided by Uzair before any v2 result was seen).
+    from evaluation.compare_schemas import adoption_decision
+
+    assert adoption_decision(v1_pr_auc=0.30, v2_pr_auc=0.31) == "v2"
+    assert adoption_decision(v1_pr_auc=0.30, v2_pr_auc=0.30) == "v1"
+    assert adoption_decision(v1_pr_auc=0.30, v2_pr_auc=0.29) == "v1"

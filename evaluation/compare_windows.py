@@ -7,6 +7,7 @@ so absolute PR-AUC moves with the positive rate; the gap to size-only is the com
 Run: python -m evaluation.compare_windows
 """
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -31,15 +32,19 @@ def window_comparison(results: dict[str, pd.DataFrame], metrics: list[str]) -> p
     return out
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--columns", choices=["v1", "v2"], default="v2")
+    columns = parser.parse_args(argv).columns
+    suffix = "" if columns == "v2" else f"-{columns}"
     results = {
-        "W365": pd.read_csv(OUTPUTS / "eval" / "results.csv"),
-        "W180": pd.read_csv(OUTPUTS / "eval-W180" / "results.csv"),
+        "W365": pd.read_csv(OUTPUTS / f"eval{suffix}" / "results.csv"),
+        "W180": pd.read_csv(OUTPUTS / f"eval-W180{suffix}" / "results.csv"),
     }
     table = window_comparison(results, METRICS)
-    table.to_csv(OUTPUTS / "w_sensitivity.csv")
+    table.to_csv(OUTPUTS / f"w_sensitivity{suffix}.csv")
     lines = [
-        "# W sensitivity (W = 365 vs W = 180)",
+        f"# W sensitivity (W = 365 vs W = 180), feature schema {columns}",
         "",
         f"Repositories in both: {', '.join(table.attrs['repositories'])}. "
         "Test sets differ between windows, so compare the columns relative to size-only.",
@@ -47,7 +52,7 @@ def main() -> int:
         "",
         table.to_markdown(),
     ]
-    (OUTPUTS / "w_sensitivity.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (OUTPUTS / f"w_sensitivity{suffix}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0
 

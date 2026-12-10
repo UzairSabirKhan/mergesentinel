@@ -17,7 +17,7 @@ from ms_core.domain.history.features import HistoryIndex
 from ms_core.domain.history.units import IntegrationUnit, integration_units, is_bot
 from ms_core.domain.risk.features import FeatureVector, compute_features
 from ms_core.domain.risk.labelling import TrainingCancelled, UnitLabel
-from ms_core.ports.git import EMPTY_TREE, GitRepositoryPort
+from ms_core.ports.git import EMPTY_TREE, ChangedFile, GitRepositoryPort
 
 _EMPTY_GRAPH = DependencyGraph(frozenset(), frozenset())
 
@@ -101,20 +101,41 @@ def live_features(
 
     The author defaults to the head commit's author (D-243, live scoring).
     """
+    features, _ = live_features_and_deltas(git, base, head, author_email)
+    return features
+
+
+def live_features_and_deltas(
+    git: GitRepositoryPort,
+    base: str | None,
+    head: str,
+    author_email: str | None = None,
+    *,
+    base_graph: DependencyGraph | None = None,
+    head_graph: DependencyGraph | None = None,
+    changed: list[ChangedFile] | None = None,
+) -> tuple[FeatureVector, RawDeltas]:
+    """The live path with optional precomputed graphs and changed files, so an analysis that has
+    already built them for the policy check does not build them twice (SDD SQ-4)."""
     analyzer = ArchitectureAnalyzer()
     head_info = git.first_parent_commits(None, head)[-1]
     if base is None:
         units: list[IntegrationUnit] = []
-        base_rev, base_graph, as_of = EMPTY_TREE, _EMPTY_GRAPH, head_info.committed_at
+        base_rev, as_of = EMPTY_TREE, head_info.committed_at
+        base_graph = _EMPTY_GRAPH
     else:
         units = integration_units(git, base)
-        base_rev, base_graph, as_of = base, analyzer.build_graph(git, base), units[-1].merged_at
-    features, _ = compute_features(
-        git, base_rev, head, base_graph, analyzer.build_graph(git, head),
-        git.changed_files(base_rev, head), author_email or head_info.author_email,
-        HistoryIndex.build(git, units), as_of,
+        base_rev, as_of = base, units[-1].merged_at
+        if base_graph is None:
+            base_graph = analyzer.build_graph(git, base)
+    if head_graph is None:
+        head_graph = analyzer.build_graph(git, head)
+    if changed is None:
+        changed = git.changed_files(base_rev, head)
+    return compute_features(
+        git, base_rev, head, base_graph, head_graph, changed,
+        author_email or head_info.author_email, HistoryIndex.build(git, units), as_of,
     )  # fmt: skip
-    return features
 
 
 def check_dataset(train: list[Row], validation: list[Row], test: list[Row]) -> None:

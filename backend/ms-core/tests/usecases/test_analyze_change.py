@@ -1,6 +1,7 @@
 """AnalyzeChange returns the full governance report (Plan 03 Task 8; FR5.2, FR5.4, FR12.17,
 FR16.1; D-241; SDD AD-1/SQ-2)."""
 
+import json
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -86,3 +87,71 @@ def test_no_changes_report_unchanged(git_repo: GitRepo, tmp_path: Path) -> None:
     assert not report.has_changes
     assert report.risk is None and report.quality_category is None
     assert results.reports == []  # nothing analysed, nothing stored (D-247)
+
+
+class FakeRuleRunner:
+    """Records what the port receives; reports one new edge finding."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int, list[str], dict]] = []
+
+    def run(self, rule, input_dir: Path, timeout_s: int):
+        from ms_core.domain.policy.custom import Finding, RuleResult
+
+        head = json.loads((input_dir / "head.json").read_text())
+        self.calls.append((rule.path, timeout_s, sorted(p.name for p in input_dir.iterdir()), head))
+        finding = Finding(
+            "edge", ("src/api/x.py", "src/data/y.py"), "api reads data", "src/api/x.py", 1
+        )
+        return RuleResult("completed", (), (finding,), None)
+
+
+def test_custom_rules_run_through_port(git_repo: GitRepo) -> None:
+    config = (
+        "policies:\n  - policies/architecture.apl\ncustom_rules:\n  - rules/edge.py\n"
+        "  - rules/missing.py\n  - rules/broken.py\nrules:\n  custom_rule_timeout_seconds: 4\n"
+    )
+    git_repo.commit({
+        "ms-config.yaml": config,
+        "policies/architecture.apl": 'layer api = "src/api/**"\nlayer data = "src/data/**"\n',
+        "rules/edge.py": 'RULE_ID = "EDGE"\nSEVERITY = "low"\n\ndef check(graph):\n    return []\n',
+        "rules/broken.py": "def check(graph):\n    return []\n",
+        "src/data/y.py": "",
+    }, msg="init")  # fmt: skip
+    main = git_repo.git("rev-parse", "--abbrev-ref", "HEAD")
+    git_repo.git("checkout", "-q", "-b", "feature")
+    git_repo.commit({"src/api/x.py": "from src.data import y\n"}, msg="feature")
+    runner = FakeRuleRunner()
+    context = AnalysisContext(git=GitCliAdapter(git_repo.path), rule_runner=runner)
+    report = AnalyzeChange().execute(main, "HEAD", context)
+    assert [(c[0], c[1], c[2]) for c in runner.calls] == [
+        ("rules/edge.py", 4, ["base.json", "head.json", "rule.py"])
+    ]
+    assert ["src/api/x.py", "src/data/y.py"] in runner.calls[0][3]["edges"]
+    assert runner.calls[0][3]["layers"]["src/api/x.py"] == "api"
+    outcomes = {o.path: (o.rule_id, o.result.status) for o in report.custom_rule_results}
+    assert outcomes == {
+        "rules/edge.py": ("EDGE", "completed"),
+        "rules/missing.py": (None, "failed"),
+        "rules/broken.py": (None, "failed"),
+    }
+    errors = {o.path: o.result.error for o in report.custom_rule_results}
+    assert errors["rules/missing.py"] == "file not found at the merge base"
+    assert "RULE_ID" in errors["rules/broken.py"]
+    custom = [v for v in report.new_violations if v.rule_id.startswith("custom:")]
+    assert [(v.rule_id, v.severity, v.message) for v in custom] == [
+        ("custom:EDGE", "low", "api reads data")
+    ]
+
+
+def test_custom_rules_skipped_without_runner(git_repo: GitRepo) -> None:
+    rule = 'RULE_ID = "E"\ndef check(g):\n    return []\n'
+    git_repo.commit({"ms-config.yaml": "custom_rules:\n  - rules/edge.py\n", "rules/edge.py": rule},
+                    msg="i")  # fmt: skip
+    main = git_repo.git("rev-parse", "--abbrev-ref", "HEAD")
+    git_repo.git("checkout", "-q", "-b", "feature")
+    git_repo.commit({"a.py": ""}, msg="f")
+    report = AnalyzeChange().execute(
+        main, "HEAD", AnalysisContext(git=GitCliAdapter(git_repo.path))
+    )
+    assert report.custom_rule_results == ()

@@ -6,13 +6,23 @@ A change that edits them gets the edited files validated at head and reported, n
 invalid part still runs (FR12.13). Plan 02 extends the result; the class name stays.
 """
 
+import json
+import tempfile
 from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
 
 from ms_core.domain.architecture.analyzer import ArchitectureAnalyzer
 from ms_core.domain.architecture.graph import DependencyGraph
 from ms_core.domain.architecture.impact import ChangeImpact
 from ms_core.domain.config import Config, load_config
 from ms_core.domain.debt.cdi import CdiCalculator, CdiRecord
+from ms_core.domain.policy.custom import (
+    CustomRule,
+    RuleOutcome,
+    RuleResult,
+    graph_document,
+    new_violations,
+)
 from ms_core.domain.policy.errors import PolicyIssue
 from ms_core.domain.policy.evaluator import PolicyEvaluator, Violation
 from ms_core.domain.policy.layers import assign_layers
@@ -24,6 +34,7 @@ from ms_core.domain.risk.scorer import RiskAssessment, RiskScorer
 from ms_core.ports.git import ChangedFile, GitCommandError, GitRepositoryPort
 from ms_core.ports.models import ModelStorePort
 from ms_core.ports.results import ReportRecord, ReportViolation, ResultStorePort
+from ms_core.ports.rules import CustomRulePort
 
 CONFIG_FILE = "ms-config.yaml"
 
@@ -36,6 +47,7 @@ class AnalysisContext:
     models: ModelStorePort | None = None  # None: architecture only (policy-only callers)
     results: ResultStorePort | None = None
     branch: str = ""
+    rule_runner: CustomRulePort | None = None  # None: custom rules are not run
 
 
 @dataclass(frozen=True)
@@ -70,7 +82,7 @@ class GovernanceReport(ArchitectureResult):
     quality_category: str | None = None
     reviewers: tuple = ()
     summary_status: str = "unavailable"
-    custom_rule_results: tuple = ()
+    custom_rule_results: tuple[RuleOutcome, ...] = ()
 
 
 def report_record(report: GovernanceReport, branch: str) -> ReportRecord:
@@ -174,6 +186,12 @@ class AnalyzeChange:
         )
         _, overlap_warnings = assign_layers(head_graph.files, policy_set)
         violations = context.evaluator.new_violations(policy_set, base_graph, head_graph, config)
+        outcomes: tuple[RuleOutcome, ...] = ()
+        if context.rule_runner is not None and config.custom_rules:
+            outcomes, custom = _custom_rules(
+                context.rule_runner, git, base, config, policy_set, base_graph, head_graph
+            )
+            violations = violations + custom
         impact = context.analyzer.change_impact(base_graph, head_graph, changed)
         report = GovernanceReport(
             base=base,
@@ -185,6 +203,7 @@ class AnalyzeChange:
             changed_files=changed,
             changed_policy_issues=changed_policy_issues,
             skipped_files=sorted(head_graph.skipped),
+            custom_rule_results=outcomes,
         )
         if context.models is None:
             return report
@@ -218,3 +237,47 @@ def _choose_model(models: ModelStorePort) -> tuple[RiskModel, str, bool]:
     if active is not None:
         return active, "repository-specific", False
     return models.load_baseline(), "baseline", models.active_version() is not None
+
+
+def _custom_rules(
+    runner: CustomRulePort,
+    git: GitRepositoryPort,
+    base: str,
+    config: Config,
+    policy_set: PolicySet,
+    base_graph: DependencyGraph,
+    head_graph: DependencyGraph,
+) -> tuple[tuple[RuleOutcome, ...], list[Violation]]:
+    """Each configured rule, read at the merge base (FR12.15), validated and run through the
+    port; a rule that is missing, invalid, times out or fails is reported and skipped (FR12.13)."""
+    present = set(git.list_files(base))
+    documents = {
+        "base.json": graph_document(base_graph, assign_layers(base_graph.files, policy_set)[0]),
+        "head.json": graph_document(head_graph, assign_layers(head_graph.files, policy_set)[0]),
+    }
+    outcomes: list[RuleOutcome] = []
+    found: list[Violation] = []
+    for path in config.custom_rules:
+        source = _read(git, base, path, present)
+        if source is None:
+            outcomes.append(RuleOutcome(path, None, RuleResult.failed(
+                "file not found at the merge base")))  # fmt: skip
+            continue
+        if isinstance(source, _NotUtf8):
+            outcomes.append(RuleOutcome(path, None, RuleResult.failed("file is not valid UTF-8")))
+            continue
+        rule = CustomRule(path, source, config.custom_rule_timeout_seconds)
+        problem = rule.validate()
+        if problem is not None:
+            outcomes.append(RuleOutcome(path, None, RuleResult.failed(problem)))
+            continue
+        with tempfile.TemporaryDirectory(prefix="ms-rule-") as tmp:
+            folder = Path(tmp)
+            (folder / "rule.py").write_text(source, encoding="utf-8")
+            for name, document in documents.items():
+                (folder / name).write_text(json.dumps(document), encoding="utf-8")
+            result = runner.run(rule, folder, rule.timeout_s)
+        rule_id = rule.rule_id or ""
+        outcomes.append(RuleOutcome(path, rule_id, result))
+        found += new_violations(rule_id, rule.severity(config.default_deny_severity), result)
+    return tuple(outcomes), found

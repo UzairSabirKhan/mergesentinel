@@ -17,6 +17,7 @@ from ms_core.ports.git import DefaultBranchUnknown, GitCommandError
 from ms_core.usecases.analyze_change import AnalysisContext, AnalyzeChange, GovernanceReport
 
 from ms_cli.repo import find_repo_root, git_common_dir
+from ms_cli.rule_runner import LocalRuleRunner
 from ms_cli.storage import SqliteResultStore, UnsupportedSchema, open_storage
 
 EXIT_OK, EXIT_FINDINGS, EXIT_ERROR = 0, 1, 2
@@ -50,7 +51,9 @@ def run_analyze(args: argparse.Namespace) -> int:
     except UnsupportedSchema as exc:
         return _error(str(exc))
     branch = _current_branch(root)
-    context = AnalysisContext(git, models=models, results=results, branch=branch)
+    context = AnalysisContext(
+        git, models=models, results=results, branch=branch, rule_runner=LocalRuleRunner()
+    )
     try:
         report = AnalyzeChange().execute(default_branch, "HEAD", context)
     except GitCommandError as exc:
@@ -113,7 +116,7 @@ def render(
     for v in report.new_violations:
         where = f"{v.source}:{v.line}" if v.line is not None else v.source
         lines.append(f"  {v.severity.upper():<9} {where}  {v.rule_id}")
-        if not v.rule_id.startswith("builtin:"):
+        if not v.rule_id.startswith(("builtin:", "custom:")):
             lines.append(f"      {v.source} -> {v.target}")
         lines.append(f"      {v.message}")
         if v.suggested_fix:
@@ -123,6 +126,13 @@ def render(
     else:
         lines.append(report.cdi_unavailable or "CDI unavailable")
     lines.append(f"PR Quality Category: {report.quality_category.capitalize()}")
+    if report.custom_rule_results:
+        lines.append("Custom rules:")
+        for o in report.custom_rule_results:
+            status = o.result.status.replace("_", " ")
+            detail = f" ({o.result.error})" if o.result.error else ""
+            name = f"{o.rule_id} ({o.path})" if o.rule_id else o.path
+            lines.append(f"  {name}: {status}{detail}")
     if report.config_issues:
         lines += ["Configuration issues:"]
         lines += [f"  {i.render()}" for i in report.config_issues]

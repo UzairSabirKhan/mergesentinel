@@ -97,8 +97,8 @@ weights (D-111/D-134: post-demo pooled run).
 | CDI band | This change's CDI against the recorded Limited-mode CDIs: ≤ median → good; ≤ 90th percentile → fair; above → poor |
 | Violation band | No new violations → good; only low/medium → fair; any high/critical → poor |
 | PR Quality Category | Worst of the three: good → `high`, fair → `medium`, poor → `low` (SDD stores `low`/`medium`/`high`; shown as "High / Medium / Low Quality") |
-| Sudden Degradation Event | A merge in the window whose CDI is above median + 2.5 × scaled MAD of all recorded merges' CDIs (Leys et al. 2013) |
-| Gradually Degrading / Improving | The window's mean CDI is more than 1 scaled MAD above / below the median of the same window's mean over past positions; otherwise Stable |
+| Sudden Degradation Event | A merge in the window whose CDI is above median + 2.5 × scaled MAD of the recorded merges' CDIs (Leys et al. 2013); only merges with a measured change count (see §10, final review) |
+| Gradually Degrading / Improving | The window's mean CDI is more than 2 scaled MADs above / below the median of the same window's mean over past positions; otherwise Stable (was 1; changed at final review) |
 | Scaled MAD | MAD × 1.4826 (assumption stated to Uzair, not contradicted) |
 | Windows | 7, 30, 90 days and the last 50 changes **[call: the change count]**; default shown: 30 days |
 | Erosion per layer pair and window | Flow = introduced − resolved violating edges in the window: > 0 Eroding, < 0 Recovering, 0 Stable; thresholds overridable in `ms-config.yaml` |
@@ -300,3 +300,20 @@ output wording within the SDD figure's layout, test fixtures, and the order of t
    and the shipped baseline are unchanged.
 3. **Cut order confirmed:** erosion states → degradation states → custom rules, each reported
    "not done" if cut.
+
+## 11. Uzair's answers at the final review (2026-12-10)
+
+1. **Reference population (C1/I1): option (a).** Merges whose four CDI deltas are all zero
+   (no measured change: docs, CI, files outside the analysed languages) are still recorded
+   (D-248), but they are left out of the degradation statistics (median, scaled MAD, the sudden
+   check, the 30-merge minimum) and of the quality category's CDI bands. Such a merge gets the
+   state of the measured merges' window as of its own time. On httpx, 782 of 1,421 units had no
+   measured change; with them included the MAD was 0 and 1,286 merges read as sudden events.
+   The CDI standardisation parameters (`cdi_parameters`) are unchanged: still the oldest 200
+   recorded merges. **[call: Uzair's choice covered the robust statistics and bands only.]**
+2. **Gradual band: ±2 scaled MAD** (was ±1).
+3. **Minors fixed before the demo:** M1 (rule subprocesses killed with their process group),
+   M2 (`RULE_ID: str = ...` accepted), M3 (neutral "retraining needed" reason), M4 (dated
+   degradation line), M6 (unreadable results database gives delete-and-retrain advice).
+4. **Mockup M4 vs the quality rule:** the approved worst-band rule stands; the Chapter 1–2
+   mockup is to be corrected.

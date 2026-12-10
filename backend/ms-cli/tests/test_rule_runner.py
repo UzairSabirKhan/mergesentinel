@@ -2,9 +2,11 @@
 D-216, D-223; spec §6.5; Review Focus 4)."""
 
 import json
+import os
 import time
 from pathlib import Path
 
+import pytest
 from ms_core.domain.policy.custom import CustomRule
 
 from ms_cli.main import main
@@ -133,3 +135,66 @@ def test_runner_stops_flooding_stderr_early(tmp_path: Path) -> None:
     result = LocalRuleRunner().run(rule, folder, 3)
     assert time.monotonic() - started < 2
     assert (result.status, result.error) == ("failed", "diagnostic output larger than 1 MiB")
+
+
+FORKER = (
+    'RULE_ID = "FORK"\nimport os\n\ndef check(graph):\n'
+    "    pid = os.fork()\n"
+    "    if pid == 0:\n        while True:\n            pass\n"
+    "    with open('child.pid', 'w') as f:\n        f.write(str(pid))\n"
+    "    while True:\n        pass\n"
+)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        status = Path(f"/proc/{pid}/status").read_text()
+    except FileNotFoundError:
+        return False
+    return "\nState:\tZ" not in status  # a zombie has already been killed
+
+
+@pytest.mark.skipif(not hasattr(os, "fork") or not Path("/proc").is_dir(), reason="Linux only")
+def test_runner_kills_processes_the_rule_started(tmp_path: Path) -> None:
+    """A rule that forks a busy child must not leave it running after the time limit
+    (final review M1)."""
+    rule, folder = prepare(tmp_path, FORKER)
+    result = LocalRuleRunner().run(rule, folder, 1)
+    assert result.status == "timed_out"
+    pid = int((folder / "child.pid").read_text())
+    deadline = time.monotonic() + 3
+    while _alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    alive = _alive(pid)
+    if alive:
+        os.kill(pid, 9)  # do not leave it spinning if the test fails
+    assert not alive
+
+
+FORK_AND_RETURN = (
+    'RULE_ID = "FORKRET"\nimport os\n\ndef check(graph):\n'
+    "    if not os.path.exists('child.pid'):\n"
+    "        pid = os.fork()\n"
+    "        if pid == 0:\n            while True:\n                pass\n"
+    "        with open('child.pid', 'w') as f:\n            f.write(str(pid))\n"
+    "    return []\n"
+)
+
+
+@pytest.mark.skipif(not hasattr(os, "fork") or not Path("/proc").is_dir(), reason="Linux only")
+def test_runner_returns_when_rule_leaves_a_child_running(tmp_path: Path) -> None:
+    """A rule that returns while a child it forked still holds the output pipe must not hang
+    the analysis."""
+    rule, folder = prepare(tmp_path, FORK_AND_RETURN)
+    started = time.monotonic()
+    result = LocalRuleRunner().run(rule, folder, 3)
+    assert time.monotonic() - started < 3
+    assert result.status == "completed", result.error
+    pid = int((folder / "child.pid").read_text())
+    deadline = time.monotonic() + 3
+    while _alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    alive = _alive(pid)
+    if alive:
+        os.kill(pid, 9)
+    assert not alive

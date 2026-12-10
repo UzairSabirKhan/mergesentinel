@@ -15,7 +15,7 @@ from ms_core.adapters.git_cli import GitCliAdapter
 from ms_core.domain.debt.cdi import MIN_HISTORY
 from ms_core.domain.risk.model import MIN_TRAIN_POSITIVES, MIN_VALIDATION_POSITIVES
 from ms_core.ports.git import DefaultBranchUnknown, GitCommandError
-from ms_core.ports.results import ErosionState
+from ms_core.ports.results import ErosionState, MergeRecord
 from ms_core.usecases.train_model import TrainingRun, TrainModel
 
 from ms_cli.analyze_cmd import EXIT_ERROR, EXIT_OK, _age_days, _error, days
@@ -23,11 +23,20 @@ from ms_cli.repo import find_repo_root, git_common_dir
 from ms_cli.storage import UnsupportedSchema, open_storage
 
 
-def degradation_label(state: str | None, merges: int) -> str:
-    """The 30-day state of the latest recorded merge, as printed (spec §5, §9)."""
-    if state is None:
-        return f"insufficient history ({merges} of {MIN_HISTORY} merges)"
-    return " ".join(word.capitalize() for word in state.split("_"))
+def degradation_line(merges: list[MergeRecord]) -> str:
+    """The 30-day state of the latest recorded merge, dated so an old state does not read as
+    this month's (spec §5, §9; final review M4). The minimum counts merges with a measured
+    change, the population the statistics use (C1)."""
+    if merges:
+        latest = max(merges, key=lambda m: m.merged_at)
+        if latest.degradation_state is not None:
+            label = " ".join(w.capitalize() for w in latest.degradation_state.split("_"))
+            return f"Degradation (30 days to {latest.merged_at:%Y-%m-%d}): {label}"
+    measured = sum(m.deltas.measured_change for m in merges)
+    return (
+        f"Degradation (30 days): insufficient history ({measured} of {MIN_HISTORY} merges "
+        "with measured changes)"
+    )
 
 
 def erosion_lines(states: list[ErosionState], merges: int) -> list[str]:
@@ -103,8 +112,7 @@ def run_retrain(args: argparse.Namespace) -> int:
             f"Merges recorded: {history.merges_recorded} new, {history.total_merges} in history"
         )
         merges = results.history()
-        latest = merges[-1].degradation_state if merges else None
-        lines.append(f"Degradation (30 days): {degradation_label(latest, len(merges))}")
+        lines.append(degradation_line(merges))
         lines += erosion_lines(results.erosion_states(), len(merges))
     print("\n".join(lines))
     return EXIT_OK

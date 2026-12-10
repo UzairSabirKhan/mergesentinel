@@ -107,11 +107,24 @@ class HistoryRecorder:
         ])  # fmt: skip
 
     def _set_degradation_states(self, history: list[MergeRecord]) -> None:
-        """Each merge's 30-day state as of that merge (spec §5, §9); only changed states are
-        written, so a retrain that adds nothing writes nothing."""
+        """Each merge's 30-day state as of that merge (spec §5, §9). Only merges with a measured
+        change form the statistics; a merge without one gets the state of that population's
+        window as of its own time. Only changed states are written, so a retrain that adds
+        nothing writes nothing."""
+        changed = {m.sha for m in history if m.deltas.measured_change}
         cdis = sorted(self._store.cdi_history(), key=lambda row: row[1])
-        states = self._calculator.degradation_states([(t, v) for _, t, v in cdis], "30d")
+        measured = [(sha, t, v) for sha, t, v in cdis if sha in changed]
+        population = [(t, v) for _, t, v in measured]
+        states = dict(zip(
+            (sha for sha, _, _ in measured),
+            self._calculator.degradation_states(population, "30d"),
+            strict=True,
+        ))  # fmt: skip
         stored = {m.sha: m.degradation_state for m in history}
-        for (sha, _, _), state in zip(cdis, states, strict=True):
+        for sha, merged_at, _ in cdis:
+            if sha in states:
+                state = states[sha]
+            else:
+                state = self._calculator.degradation_state(population, "30d", merged_at)
             if stored.get(sha) != state:
                 self._store.set_degradation_state(sha, state)

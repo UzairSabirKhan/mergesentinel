@@ -62,9 +62,14 @@ class CustomRule:
     def _literal(self, name: str) -> str | None:
         module = self._module()
         for node in module.body if module else ():
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign):  # RULE_ID: str = "X" (spec §6.5's form)
+                targets = [node.target]
+            else:
+                continue
             if (
-                isinstance(node, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == name for t in node.targets)
+                any(isinstance(t, ast.Name) and t.id == name for t in targets)
                 and isinstance(node.value, ast.Constant)
                 and isinstance(node.value.value, str)
             ):

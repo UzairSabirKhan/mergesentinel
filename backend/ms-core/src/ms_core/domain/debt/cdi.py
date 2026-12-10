@@ -39,6 +39,7 @@ _WINDOW_DAYS = {"7d": 7, "30d": 30, "90d": 90}
 LAST_N = 50
 SCALED_MAD = 1.4826  # MAD → SD under normality (Leys et al. 2013)
 SUDDEN_K = 2.5  # Leys et al. 2013, "moderately conservative"
+GRADUAL_K = 2.0  # band of past window means, in scaled MADs (Uzair, final review; was 1)
 _EDGE_RULES = ("deny:", "closed:", "package:")
 
 
@@ -57,6 +58,13 @@ class CdiDeltas:
 
     def as_dict(self) -> dict[str, float]:
         return asdict(self)
+
+    @property
+    def measured_change(self) -> bool:
+        """False when all four deltas are zero (docs, CI or files outside the analysed
+        languages). Such merges are recorded but kept out of the robust statistics: they share
+        one CDI and would collapse the MAD to 0 (Uzair, final review C1/I1)."""
+        return any((self.complexity, self.coupling, self.duplication, self.violations))
 
 
 @dataclass(frozen=True)
@@ -119,9 +127,9 @@ def _classify(
     if past_means.size == 0:
         return "stable"
     centre, spread = _median_mad(past_means)
-    if window_mean > centre + spread:
+    if window_mean > centre + GRADUAL_K * spread:
         return "gradually_degrading"
-    if window_mean < centre - spread:
+    if window_mean < centre - GRADUAL_K * spread:
         return "improving"
     return "stable"
 
@@ -184,6 +192,10 @@ class CdiCalculator:
     ) -> list[str | None]:
         """``degradation_state`` as of each merge in ``history`` (oldest first), in one pass over
         prefix sums for the window means."""
+        if not history:
+            if window not in WINDOWS:
+                raise ValueError(f"unknown window {window!r}; expected one of {', '.join(WINDOWS)}")
+            return []
         times = [t for t, _ in history]
         values = np.array([v for _, v in history], dtype=float)
         starts = _window_starts(times, window)

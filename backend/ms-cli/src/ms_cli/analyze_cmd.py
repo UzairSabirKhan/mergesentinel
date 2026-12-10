@@ -88,7 +88,10 @@ def model_line(risk: RiskAssessment, results: SqliteResultStore) -> str:
     age = _age_days(when)
     text = f"Model: {risk.model_kind}" + (f", {days(age)} old" if age is not None else "")
     if risk.retraining_needed:
-        text += " (retraining needed: the stored model's feature schema differs)"
+        text += (
+            " (retraining needed: the stored repository model cannot be used; "
+            "run msentinel retrain)"
+        )
     return text
 
 

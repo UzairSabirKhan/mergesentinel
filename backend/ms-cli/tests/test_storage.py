@@ -132,3 +132,19 @@ def test_default_location_uses_git_common_dir(tmp_path: Path) -> None:
     assert results.path.exists()
     other, _ = open_storage(main_dir, tmp_path / "elsewhere")
     assert other.path == tmp_path / "elsewhere" / "results.db"
+
+
+def test_unreadable_database_gives_delete_advice(tmp_path: Path) -> None:
+    """A file that is not SQLite, or a SQLite file not made by msentinel, gets the same
+    delete-and-retrain advice as a wrong schema version (final review M6)."""
+    garbage = tmp_path / "garbage.db"
+    garbage.write_bytes(b"this is not a database" * 100)
+    with pytest.raises(UnsupportedSchema) as exc:
+        SqliteResultStore(garbage)
+    assert str(exc.value).startswith("results database cannot be used (")
+    assert str(exc.value).endswith(f"delete {garbage} and run msentinel retrain")
+    foreign = tmp_path / "foreign.db"
+    sqlite3.connect(foreign).executescript("CREATE TABLE reports (x); ")
+    with pytest.raises(UnsupportedSchema) as exc:
+        SqliteResultStore(foreign)
+    assert str(exc.value).endswith(f"delete {foreign} and run msentinel retrain")

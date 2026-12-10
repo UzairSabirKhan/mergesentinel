@@ -3,6 +3,7 @@
 import re
 import sqlite3
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -30,7 +31,12 @@ def test_retrain_prints_summary_and_exit0(work: Repo, capsys) -> None:
     assert re.search(r"^Calibration: calibrated \(bundled baseline\)$", out, re.M)
     assert re.search(r"^Model age: \d+ days?$", out, re.M)
     assert "Merges recorded: 1 new, 1 in history" in out
-    assert "Degradation (30 days): insufficient history (1 of 30 merges)" in out
+    assert re.search(
+        r"^Degradation \(30 days\): insufficient history \([01] of 30 merges with measured "
+        r"changes\)$",
+        out,
+        re.M,
+    )
     assert "Erosion (30 days): insufficient history (1 of 30 merges)" in out
 
 
@@ -68,13 +74,31 @@ def test_retrain_model_dir_override(work: Repo, capsys, tmp_path: Path) -> None:
     assert (tmp_path / "elsewhere" / "results.db").exists()
 
 
-def test_degradation_label() -> None:
-    from ms_cli.retrain_cmd import degradation_label
+def test_degradation_line() -> None:
+    """The state is the latest merge's, dated, so an old one does not pass for this month's
+    (final review M4); the minimum counts merges with measured changes (C1)."""
+    from ms_core.domain.debt.cdi import CdiDeltas
+    from ms_core.ports.results import MergeRecord
 
-    assert degradation_label("sudden_degradation_event", 40) == "Sudden Degradation Event"
-    assert degradation_label("gradually_degrading", 40) == "Gradually Degrading"
-    assert degradation_label("stable", 40) == "Stable"
-    assert degradation_label(None, 12) == "insufficient history (12 of 30 merges)"
+    from ms_cli.retrain_cmd import degradation_line
+
+    t0 = datetime(2024, 3, 1, tzinfo=UTC)
+    zero, one = CdiDeltas(0, 0, 0, 0), CdiDeltas(1, 0, 0, 0)
+
+    def merges(n: int, state: str | None) -> list[MergeRecord]:
+        return [MergeRecord(f"m{i}", "p", t0 + timedelta(days=i), one if i % 2 else zero,
+                            state if i == n - 1 else None) for i in range(n)]  # fmt: skip
+
+    assert degradation_line(merges(80, "sudden_degradation_event")) == (
+        "Degradation (30 days to 2024-05-19): Sudden Degradation Event"
+    )
+    assert degradation_line(merges(80, "gradually_degrading")).endswith(": Gradually Degrading")
+    assert degradation_line(merges(24, None)) == (
+        "Degradation (30 days): insufficient history (12 of 30 merges with measured changes)"
+    )
+    assert degradation_line([]) == (
+        "Degradation (30 days): insufficient history (0 of 30 merges with measured changes)"
+    )
 
 
 def test_erosion_lines() -> None:

@@ -171,6 +171,16 @@ class SqliteResultStore:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self._open()
+        except sqlite3.DatabaseError as exc:  # not SQLite, or SQLite not made by msentinel
+            self.connection.close()
+            raise UnsupportedSchema(
+                f"results database cannot be used ({exc}); "
+                f"delete {self.path} and run msentinel retrain"
+            ) from exc
+
+    def _open(self) -> None:
         self.connection = sqlite3.connect(self.path, timeout=30)
         self.connection.execute("PRAGMA foreign_keys = ON")
         existing = self.connection.execute(

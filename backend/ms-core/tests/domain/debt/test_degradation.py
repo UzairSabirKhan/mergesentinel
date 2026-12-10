@@ -7,11 +7,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from ms_core.adapters.memory_results import InMemoryResultStore
-from ms_core.domain.debt.cdi import WINDOWS, CdiCalculator, CdiDeltas
+from ms_core.domain.debt.cdi import GRADUAL_K, WINDOWS, CdiCalculator, CdiDeltas
 from ms_core.ports.results import MergeRecord
 from ms_core.usecases.record_merge import HistoryRecorder
 
 T0 = datetime(2024, 1, 1, tzinfo=UTC)
+ZERO_DELTAS = CdiDeltas(0.0, 0.0, 0.0, 0.0)
 
 
 def daily(values: list[float]) -> list[tuple[datetime, float]]:
@@ -67,8 +68,10 @@ def test_falling_mean_improving() -> None:
 def test_noise_is_stable() -> None:
     assert state(flat(60)) == "stable"
     assert state([0.0] * 40) == "stable"  # S = 0: strict comparison against M
-    # Note: the approved band is 1 scaled MAD, so stationary noise whose window means wobble
-    # (e.g. alternating +-0.1 with an odd window) can read as gradual; see the ledger.
+    # Window means that wobble by about 1 scaled MAD stay stable under the 2-MAD band
+    # (Uzair, final review): alternating +-0.1 with an odd window used to read as gradual.
+    assert GRADUAL_K == 2.0
+    assert state(noise(60)) == "stable"
 
 
 def test_last50_window() -> None:
@@ -95,10 +98,36 @@ def test_states_for_every_position_match_single_calls() -> None:
 def test_finish_sets_30_day_state_per_merge() -> None:
     store = InMemoryResultStore()
     for i in range(35):
-        deltas = CdiDeltas(float(i % 3), 0.0, 0.0, 0.0)
+        deltas = CdiDeltas(float(i % 3) + 1.0, 0.0, 0.0, 0.0)  # every merge has a change
         record = MergeRecord(f"m{i:02}", "p", T0 + timedelta(days=i), deltas)
         store.save_merge(record, [], [])
     HistoryRecorder(None, store).finish()  # type: ignore[arg-type]
     states = [m.degradation_state for m in store.history()]
     assert states[:29] == [None] * 29
     assert all(s is not None for s in states[29:])
+
+
+def test_finish_ignores_merges_without_measured_change() -> None:
+    """Merges whose four deltas are all zero (docs, CI, tests outside the analysed languages)
+    share one CDI; with them in the statistics the MAD collapses to 0 and every code merge reads
+    as a Sudden Degradation Event (final review C1). They are recorded, stay out of the
+    statistics, and get the state of the code merges' window as of their own time."""
+    store = InMemoryResultStore()
+    for i in range(100):
+        if i % 3 == 0:  # 34 merges with code changes, complexity cycling 1..5
+            deltas = CdiDeltas(1.0 + (i // 3) % 5, 0.0, 0.0, 0.0)
+        else:
+            deltas = ZERO_DELTAS
+        store.save_merge(MergeRecord(f"m{i:03}", "p", T0 + timedelta(days=i), deltas), [], [])
+    HistoryRecorder(None, store).finish()  # type: ignore[arg-type]
+    history = store.history()
+    states = [m.degradation_state for m in history]
+    assert "sudden_degradation_event" not in states
+    code = [m for m in history if m.deltas != ZERO_DELTAS]
+    thirtieth = code[29].merged_at
+    assert all(m.degradation_state is None for m in history if m.merged_at < thirtieth)
+    assert all(m.degradation_state is not None for m in history if m.merged_at >= thirtieth)
+
+
+def test_no_measured_merges_gives_no_states() -> None:
+    assert CdiCalculator().degradation_states([], "30d") == []

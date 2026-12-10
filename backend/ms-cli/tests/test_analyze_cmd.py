@@ -319,3 +319,17 @@ def test_model_dir_override(work: Repo, capsys, tmp_path) -> None:
     assert code == 0
     assert (tmp_path / "elsewhere" / "results.db").exists()
     assert not (work.path / ".git" / "mergesentinel").exists()
+
+
+def test_retraining_needed_reason_is_not_guessed() -> None:
+    """The stored model may be unusable for a schema mismatch or missing files; the line says
+    so without claiming which (final review M3; D-241)."""
+    from ms_core.domain.risk.scorer import RiskAssessment
+
+    from ms_cli.analyze_cmd import model_line
+
+    risk = RiskAssessment(0.2, "low", (), "m-1", "v2", "baseline", None, True)
+    assert model_line(risk, None) == (  # type: ignore[arg-type]
+        "Model: baseline (retraining needed: the stored repository model cannot be used; "
+        "run msentinel retrain)"
+    )

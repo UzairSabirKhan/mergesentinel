@@ -217,7 +217,7 @@ class AnalyzeChange:
         cdi = None
         if stored is not None:
             cdi = calculator.compute(calculator.deltas(raw, violations), stored[1])
-        history = [v for _, _, v in context.results.cdi_history()] if context.results else []
+        history = reference_cdis(context.results) if context.results else []
         report = replace(
             report,
             risk=risk,
@@ -228,6 +228,13 @@ class AnalyzeChange:
         if context.results is not None:
             context.results.save_report(report_record(report, context.branch))
         return report
+
+
+def reference_cdis(results: ResultStorePort) -> list[float]:
+    """The recorded CDIs the quality category's CDI band compares against: merges with a
+    measured change only (Uzair, final review I1), as for the degradation statistics."""
+    changed = {m.sha for m in results.history() if m.deltas.measured_change}
+    return [value for sha, _, value in results.cdi_history() if sha in changed]
 
 
 def _choose_model(models: ModelStorePort) -> tuple[RiskModel, str, bool]:

@@ -30,6 +30,14 @@ def test_validate_requires_rule_id_and_check() -> None:
     assert "syntax" in CustomRule("r.py", "def (:\n", 5).validate()
 
 
+def test_annotated_rule_id_accepted() -> None:
+    """Spec §6.5 writes the contract as ``RULE_ID: str`` (final review M2)."""
+    rule = CustomRule("r.py", 'RULE_ID: str = "X"\nSEVERITY: str = "low"\n'
+                      "def check(graph):\n    return []\n", 5)  # fmt: skip
+    assert rule.validate() is None
+    assert (rule.rule_id, rule.severity("high")) == ("X", "low")
+
+
 def test_rule_id_and_severity() -> None:
     rule = CustomRule("r.py", GOOD + 'SEVERITY = "low"\n', 5)
     assert rule.rule_id == "NO_TODO"

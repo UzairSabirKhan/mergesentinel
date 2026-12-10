@@ -155,3 +155,24 @@ def test_custom_rules_skipped_without_runner(git_repo: GitRepo) -> None:
         main, "HEAD", AnalysisContext(git=GitCliAdapter(git_repo.path))
     )
     assert report.custom_rule_results == ()
+
+
+def test_quality_reference_excludes_merges_without_measured_change() -> None:
+    from datetime import timedelta
+
+    from ms_core.domain.debt.cdi import CdiDeltas
+    from ms_core.ports.results import MergeRecord
+    from ms_core.usecases.analyze_change import reference_cdis
+    from ms_core.usecases.record_merge import HistoryRecorder
+
+    store = InMemoryResultStore()
+    t0 = datetime(2024, 1, 1, tzinfo=UTC)
+    for i in range(40):
+        deltas = CdiDeltas(float(i % 4), 0.0, 0.0, 0.0)  # every 4th merge changes nothing
+        store.save_merge(MergeRecord(f"m{i:02}", "p", t0 + timedelta(days=i), deltas), [], [])
+    HistoryRecorder(None, store).finish()  # type: ignore[arg-type]
+    changed = {m.sha for m in store.history() if m.deltas.complexity}
+    assert len(reference_cdis(store)) == len(changed) == 30
+    assert sorted(reference_cdis(store)) == sorted(
+        v for s, _, v in store.cdi_history() if s in changed
+    )

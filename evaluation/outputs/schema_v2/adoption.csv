@@ -1,0 +1,3 @@
+schema,features,validation_rows,validation_positives,validation_pr_auc,validation_roc_auc,calibration,best_iteration
+v1,13,1190,150,0.285456,0.757795,calibrated,306
+v2,16,1190,150,0.30226,0.765987,calibrated,247

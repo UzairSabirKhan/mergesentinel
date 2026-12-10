@@ -1,0 +1,13 @@
+repository,model,recall_at_20pct_lines_by_probability,recall_at_20pct_lines_by_density
+requests,repository-specific,0.0714,0.9286
+requests,generic (leave-one-out),0.0714,0.9286
+requests,size-only,0.0,0.9286
+requests,majority-class,0.0,0.9286
+express,repository-specific,0.1587,0.619
+express,generic (leave-one-out),0.127,0.6667
+express,size-only,0.0159,0.5873
+express,majority-class,0.4286,0.5873
+axios,repository-specific,0.0625,0.625
+axios,generic (leave-one-out),0.1094,0.6094
+axios,size-only,0.0156,0.625
+axios,majority-class,0.1094,0.625

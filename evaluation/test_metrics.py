@@ -140,3 +140,19 @@ def test_adoption_requires_strictly_higher_validation_pr_auc() -> None:
     assert adoption_decision(v1_pr_auc=0.30, v2_pr_auc=0.31) == "v2"
     assert adoption_decision(v1_pr_auc=0.30, v2_pr_auc=0.30) == "v1"
     assert adoption_decision(v1_pr_auc=0.30, v2_pr_auc=0.29) == "v1"
+
+
+def test_side_by_side_keeps_xgboost_models_and_differences() -> None:
+    import pandas as pd
+
+    from evaluation.compare_schemas import side_by_side
+
+    def frame(v: float) -> pd.DataFrame:
+        return pd.DataFrame(
+            [("r", "repository-specific", v), ("r", "size-only", 0.7)],
+            columns=["repository", "model", "roc_auc"],
+        )
+
+    out = side_by_side(frame(0.6), frame(0.65), metrics=["roc_auc"])
+    assert list(out["model"]) == ["repository-specific"]
+    assert out.loc[0, "roc_auc v2 minus v1"] == pytest.approx(0.05)

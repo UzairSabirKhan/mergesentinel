@@ -1,5 +1,5 @@
 {
-  "best_iteration": 306,
+  "best_iteration": 247,
   "counts": {
     "train": 4752,
     "validation": 1190
@@ -18,14 +18,17 @@
     "author_recent_changes",
     "file_prior_changes",
     "file_distinct_authors",
-    "file_age_days"
+    "file_age_days",
+    "subsystems_touched",
+    "directories_touched",
+    "change_entropy"
   ],
   "max_rounds": 1000,
   "minimum_positives": {
     "train": 30,
     "validation": 10
   },
-  "model_version": "m-2342b5604711",
+  "model_version": "m-bf13cd6ad5bf",
   "positive_rate": {
     "train": 0.183502,
     "validation": 0.12605
@@ -104,7 +107,7 @@
       "url": "https://github.com/axios/axios"
     }
   ],
-  "schema_version": "v1",
+  "schema_version": "v2",
   "smote_seed": 42,
   "t": null,
   "tool_versions": {

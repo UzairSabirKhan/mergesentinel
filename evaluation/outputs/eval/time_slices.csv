@@ -1,34 +1,34 @@
 repository,model,slice,rows,positives,roc_auc,pr_auc
-requests,repository-specific,1,92,5,0.6667,0.0894
-requests,repository-specific,2,92,6,0.686,0.1074
-requests,repository-specific,3,91,3,0.8106,0.3934
-requests,generic (leave-one-out),1,92,5,0.7402,0.1116
-requests,generic (leave-one-out),2,92,6,0.688,0.1119
-requests,generic (leave-one-out),3,91,3,0.8447,0.24
+requests,repository-specific,1,92,5,0.708,0.1023
+requests,repository-specific,2,92,6,0.7384,0.1261
+requests,repository-specific,3,91,3,0.7992,0.393
+requests,generic (leave-one-out),1,92,5,0.7103,0.0999
+requests,generic (leave-one-out),2,92,6,0.7229,0.124
+requests,generic (leave-one-out),3,91,3,0.8523,0.1944
 requests,size-only,1,92,5,0.7954,0.1406
 requests,size-only,2,92,6,0.7422,0.1921
 requests,size-only,3,91,3,0.928,0.7121
 requests,majority-class,1,92,5,,
 requests,majority-class,2,92,6,,
 requests,majority-class,3,91,3,,
-express,repository-specific,1,173,17,0.7232,0.1968
-express,repository-specific,2,173,34,0.773,0.3933
-express,repository-specific,3,173,12,0.6563,0.1086
-express,generic (leave-one-out),1,173,17,0.7696,0.2884
-express,generic (leave-one-out),2,173,34,0.7575,0.4776
-express,generic (leave-one-out),3,173,12,0.7588,0.1658
+express,repository-specific,1,173,17,0.7379,0.2113
+express,repository-specific,2,173,34,0.7624,0.3908
+express,repository-specific,3,173,12,0.6957,0.2071
+express,generic (leave-one-out),1,173,17,0.7677,0.2928
+express,generic (leave-one-out),2,173,34,0.745,0.5016
+express,generic (leave-one-out),3,173,12,0.7174,0.1287
 express,size-only,1,173,17,0.7347,0.3199
 express,size-only,2,173,34,0.7377,0.487
 express,size-only,3,173,12,0.6848,0.1089
 express,majority-class,1,173,17,,
 express,majority-class,2,173,34,,
 express,majority-class,3,173,12,,
-axios,repository-specific,1,54,14,0.6821,0.3977
-axios,repository-specific,2,54,18,0.7593,0.5116
-axios,repository-specific,3,53,32,0.9167,0.9237
-axios,generic (leave-one-out),1,54,14,0.7339,0.5514
-axios,generic (leave-one-out),2,54,18,0.7747,0.6164
-axios,generic (leave-one-out),3,53,32,0.869,0.8923
+axios,repository-specific,1,54,14,0.6786,0.3981
+axios,repository-specific,2,54,18,0.7778,0.56
+axios,repository-specific,3,53,32,0.8988,0.8977
+axios,generic (leave-one-out),1,54,14,0.7571,0.5818
+axios,generic (leave-one-out),2,54,18,0.767,0.6039
+axios,generic (leave-one-out),3,53,32,0.9107,0.9363
 axios,size-only,1,54,14,0.6946,0.4456
 axios,size-only,2,54,18,0.7608,0.5383
 axios,size-only,3,53,32,0.9033,0.9018

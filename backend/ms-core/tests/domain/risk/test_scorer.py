@@ -4,6 +4,7 @@ D-085, D-117, D-127, D-240)."""
 import pytest
 
 from ms_core.adapters.git_cli import GitCliAdapter
+from ms_core.adapters.memory_registry import InMemoryModelRegistry
 from ms_core.adapters.model_files import ModelFileStore
 from ms_core.domain.architecture.analyzer import ArchitectureAnalyzer
 from ms_core.domain.risk.dataset import live_features
@@ -24,7 +25,7 @@ def test_risk_band_boundaries(p: float, band: str) -> None:
 
 
 def test_score_with_bundled_baseline(tmp_path) -> None:
-    baseline = ModelFileStore(tmp_path).load_baseline()
+    baseline = ModelFileStore(tmp_path, InMemoryModelRegistry()).load_baseline()
     values = dict.fromkeys(FEATURE_NAMES, 0.0) | {
         "lines_added": 400.0,
         "lines_deleted": 50.0,

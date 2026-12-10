@@ -1,9 +1,10 @@
-"""ModelFileStore: models as plain JSON files with an atomically switched ACTIVE pointer.
+"""ModelFileStore: models as plain JSON files; which version is active lives in a registry.
 
 Layout under ``root``: ``models/<version>/{model.json, calibration.json, importance.json,
-manifest.json, run.json}`` and ``models/ACTIVE`` holding the active version. A version
-directory is written under a temporary name and renamed into place, and ACTIVE is replaced
-with ``os.replace``, so a crash never leaves a half-written model active (D-217).
+manifest.json, run.json}``. A version directory is written under a temporary name and renamed
+into place, so a crash never leaves a half-written model (D-217). The active version and every
+model's status are kept by a ModelRegistry: in the CLI the ``risk_models`` table, switched in one
+transaction (D-267). There is no ACTIVE file.
 """
 
 import json
@@ -14,6 +15,7 @@ import tempfile
 from importlib import resources
 from pathlib import Path
 
+from ms_core.adapters.memory_registry import InMemoryModelRegistry
 from ms_core.domain.risk.features import FEATURE_SCHEMA_VERSION
 from ms_core.domain.risk.model import (
     RiskModel,
@@ -21,6 +23,7 @@ from ms_core.domain.risk.model import (
     calibration_to_dict,
     to_json_bytes,
 )
+from ms_core.ports.models import ModelRegistry
 
 _VERSION = re.compile(r"m-[0-9a-f]{12}")  # model_version(): never a path
 _FILES = ("model.json", "calibration.json", "importance.json", "manifest.json")
@@ -42,8 +45,20 @@ def _read_model(directory, version: str) -> RiskModel:
 
 
 class ModelFileStore:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, registry: ModelRegistry | None = None) -> None:
         self._models = Path(root) / "models"
+        self._registry = registry if registry is not None else InMemoryModelRegistry()
+
+    def _record(self, model: RiskModel) -> None:
+        calibrated = model.calibration.status == "calibrated"
+        directory = f"models/{model.version}"
+        self._registry.record_model(
+            model,
+            "training" if calibrated else "uncalibrated",
+            None if calibrated else model.calibration.reason,
+            f"{directory}/model.json",
+            f"{directory}/calibration.json" if calibrated else None,
+        )
 
     def save(self, model: RiskModel, run_info: dict) -> None:
         self._models.mkdir(parents=True, exist_ok=True)
@@ -58,6 +73,7 @@ class ModelFileStore:
                 os.replace(tmp, target / "run.json")
             finally:
                 Path(tmp).unlink(missing_ok=True)
+            self._record(model)
             return
         staging = Path(tempfile.mkdtemp(prefix=f".{model.version}.tmp", dir=self._models))
         try:
@@ -73,6 +89,7 @@ class ModelFileStore:
         finally:
             if staging.exists():
                 shutil.rmtree(staging)
+        self._record(model)
 
     def load(self, version: str) -> RiskModel:
         return _read_model(self._models / version, version)
@@ -81,23 +98,19 @@ class ModelFileStore:
         model = self.load(version)
         if model.calibration.status != "calibrated":
             raise ValueError(f"model {version} is uncalibrated and cannot be activated (D-242)")
-        fd, tmp = tempfile.mkstemp(prefix=".ACTIVE.tmp", dir=self._models)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(version + "\n")
-        os.replace(tmp, self._models / "ACTIVE")
+        self._registry.set_active(version)
+
+    def active_version(self) -> str | None:
+        return self._registry.active_version()
 
     def load_active(self) -> RiskModel | None:
-        pointer = self._models / "ACTIVE"
-        try:
-            version = pointer.read_text(encoding="utf-8").strip()
-        except OSError, UnicodeDecodeError:
-            return None
-        if not _VERSION.fullmatch(version):
+        version = self._registry.active_version()
+        if version is None or not _VERSION.fullmatch(version):
             return None
         try:
             model = self.load(version)
         except OSError, ValueError, KeyError:
-            return None  # dangling or unreadable: the caller falls back to the baseline (D-241)
+            return None  # missing or unreadable: the caller falls back to the baseline (D-241)
         if model.schema_version != FEATURE_SCHEMA_VERSION:
             return None  # D-241: the caller falls back to the bundled baseline
         return model

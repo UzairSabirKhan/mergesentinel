@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from ms_core.adapters.memory_registry import InMemoryModelRegistry
 from ms_core.adapters.model_files import ModelFileStore
 from ms_core.domain.risk.features import FEATURE_NAMES, FEATURE_SCHEMA_VERSION
 from ms_core.domain.risk.manifest import REQUIRED_MANIFEST_FIELDS, build_manifest
@@ -62,7 +63,9 @@ def test_activate_is_atomic_and_refuses_uncalibrated(tmp_path: Path, model: Risk
     store.save(model, {})
     store.activate(model.version)
     assert store.load_active() == model
+    assert store.active_version() == model.version
     assert not list((tmp_path / "models").glob("*.tmp*"))
+    assert not (tmp_path / "models" / "ACTIVE").exists()  # D-267: the registry holds it
     bad = replace(
         model,
         calibration=Calibration(0.0, 0.0, 10, 3, "uncalibrated", "too few validation positives"),
@@ -94,7 +97,7 @@ def test_resaving_the_active_version_never_leaves_it_missing(
     tmp_path: Path, model: RiskModel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Final review I2: retraining at the same tip gives the same content-hash version; an
-    # interrupt while saving it again must not leave ACTIVE pointing at nothing.
+    # interrupt while saving it again must not leave the active version missing.
     store = ModelFileStore(tmp_path)
     store.save(model, {"run": 1})
     store.activate(model.version)
@@ -117,11 +120,38 @@ def test_resaving_the_active_version_never_leaves_it_missing(
 def test_dangling_active_pointer_falls_back(tmp_path: Path, model: RiskModel, damage: str) -> None:
     import shutil
 
-    store = ModelFileStore(tmp_path)
+    registry = InMemoryModelRegistry()
+    store = ModelFileStore(tmp_path, registry)
     store.save(model, {})
     store.activate(model.version)
     if damage == "missing directory":
         shutil.rmtree(tmp_path / "models" / model.version)
     else:
-        (tmp_path / "models" / "ACTIVE").write_text("../../etc\n", encoding="utf-8")
+        registry.status = {"../../etc": "active"}
     assert store.load_active() is None  # D-241: the caller falls back to the bundled baseline
+
+
+def test_registry_records_statuses(tmp_path: Path, model: RiskModel) -> None:
+    # Plan 03 Task 6 (SD-3, D-267): saved → training; uncalibrated → uncalibrated with reason;
+    # activate → active, the previous active retired; a newer save retires an uncalibrated one.
+    registry = InMemoryModelRegistry()
+    store = ModelFileStore(tmp_path, registry)
+    store.save(model, {})
+    assert registry.status == {model.version: "training"}
+    bad = replace(
+        model,
+        calibration=Calibration(0.0, 0.0, 10, 3, "uncalibrated", "too few validation positives"),
+    )
+    bad = replace(bad, version=model_version(bad.booster_json, bad.calibration))
+    store.save(bad, {})
+    assert registry.status[bad.version] == "uncalibrated"
+    assert registry.reasons[bad.version] == "too few validation positives"
+    store.activate(model.version)
+    assert registry.active_version() == model.version
+    other = replace(model, importance={**model.importance}, manifest={**model.manifest, "x": 1})
+    other = replace(other, version="m-" + "0" * 12)
+    store.save(other, {})
+    assert registry.status[bad.version] == "retired"
+    store.activate(other.version)
+    assert registry.status[model.version] == "retired"
+    assert registry.active_version() == other.version

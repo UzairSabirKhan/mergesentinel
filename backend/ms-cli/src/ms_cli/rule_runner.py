@@ -2,7 +2,8 @@
 
 Runs ``sys.executable -I -S _rule_main.py <input_dir>`` with an empty environment (plus
 ``SYSTEMROOT`` on Windows, which Python needs to start), cwd = the input folder, and kills it
-when the time limit expires or either pipe passes 1 MiB. Isolation here is best effort, not a sandbox (SDD AD-2).
+when the time limit expires or either pipe passes 1 MiB.
+Isolation here is best effort, not a sandbox (SDD AD-2).
 """
 
 import os

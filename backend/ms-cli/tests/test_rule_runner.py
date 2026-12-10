@@ -107,3 +107,29 @@ def test_analyze_reports_timed_out_rule_and_continues(work: Repo, capsys) -> Non
     assert "  BIG (rules/big.py): failed (output larger than 1 MiB)" in out
     assert "  FILES (rules/files.py): completed" in out
     assert out.rstrip().endswith("Exit status: 1 (new violations found)")
+
+
+FLOOD_OUT = (
+    'RULE_ID = "FLOOD"\nimport os, time\n\ndef check(graph):\n'
+    "    while True:\n        os.write(1, b'x' * 65536)\n        time.sleep(0.001)\n"
+)
+FLOOD_ERR = (
+    'RULE_ID = "CHATTY"\nimport time\n\ndef check(graph):\n'
+    "    while True:\n        print('x' * 65535)\n        time.sleep(0.001)\n"
+)
+
+
+def test_runner_stops_flooding_stdout_early(tmp_path: Path) -> None:
+    rule, folder = prepare(tmp_path, FLOOD_OUT)
+    started = time.monotonic()
+    result = LocalRuleRunner().run(rule, folder, 3)
+    assert time.monotonic() - started < 2  # killed at the cap, not at the time limit
+    assert (result.status, result.error) == ("failed", "output larger than 1 MiB")
+
+
+def test_runner_stops_flooding_stderr_early(tmp_path: Path) -> None:
+    rule, folder = prepare(tmp_path, FLOOD_ERR)
+    started = time.monotonic()
+    result = LocalRuleRunner().run(rule, folder, 3)
+    assert time.monotonic() - started < 2
+    assert (result.status, result.error) == ("failed", "diagnostic output larger than 1 MiB")

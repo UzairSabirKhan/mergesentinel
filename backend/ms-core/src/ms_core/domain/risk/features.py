@@ -1,8 +1,10 @@
 """Risk features, schema v1 (Spec 01 §9.1). One function serves training replay and live
 scoring (D-240), so the two can never compute a feature differently."""
 
+import math
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import PurePosixPath
 
 from ms_core.domain.architecture.graph import DependencyGraph
 from ms_core.domain.architecture.impact import change_impact
@@ -11,7 +13,7 @@ from ms_core.domain.history.features import HistoryIndex
 from ms_core.domain.sources import is_analysed
 from ms_core.ports.git import ChangedFile, GitRepositoryPort
 
-FEATURE_SCHEMA_VERSION = "v1"
+FEATURE_SCHEMA_VERSION = "v2"
 FEATURE_NAMES: tuple[str, ...] = (
     "lines_added",
     "lines_deleted",
@@ -26,7 +28,12 @@ FEATURE_NAMES: tuple[str, ...] = (
     "file_prior_changes",
     "file_distinct_authors",
     "file_age_days",
+    # v2: Kamei et al. (2013) diffusion dimension (NS, ND, Entropy; NF is files_touched).
+    "subsystems_touched",
+    "directories_touched",
+    "change_entropy",
 )
+V1_FEATURE_NAMES: tuple[str, ...] = FEATURE_NAMES[:13]
 
 
 @dataclass(frozen=True)
@@ -74,5 +81,23 @@ def compute_features(
         "change_impact": change_impact(base_graph, head_graph, supported).score,
         "new_edges": float(new_edges),
         **history_values,
+        **diffusion(supported),
     }
     return FeatureVector(tuple(values[name] for name in FEATURE_NAMES)), deltas
+
+
+def diffusion(files: list[ChangedFile]) -> dict[str, float]:
+    """How widely a change spreads (schema v2): distinct top-level folders, distinct folders, and
+    the raw base-2 entropy of changed lines across files. ``path`` is the head path, or the old
+    path of a deleted file. A file at the repository root sits in subsystem and directory ".".
+    """
+    subsystems = {f.path.split("/", 1)[0] if "/" in f.path else "." for f in files}
+    directories = {str(PurePosixPath(f.path).parent) for f in files}
+    sizes = [f.added + f.deleted for f in files if f.added + f.deleted > 0]
+    total = sum(sizes)
+    entropy = -sum((n / total) * math.log2(n / total) for n in sizes) if len(sizes) > 1 else 0.0
+    return {
+        "subsystems_touched": float(len(subsystems)),
+        "directories_touched": float(len(directories)),
+        "change_entropy": float(entropy),
+    }

@@ -132,3 +132,31 @@ def test_calibrate_uses_validation_margins() -> None:
     assert cal.n == 600
     assert cal.positives == sum(r.label for r in val)
     assert cal.status == "calibrated" and cal.a > 0
+
+
+def test_trainer_on_v1_columns_ignores_the_rest() -> None:
+    # Schema-v2 plan Task 2: v1 is the first 13 columns of a v2 row, trained from the same rows.
+    from dataclasses import replace
+
+    import xgboost as xgb
+
+    from ms_core.domain.risk.features import V1_FEATURE_NAMES
+
+    train, validation = synthetic(600, 1), synthetic(300, 2)
+    trainer = ModelTrainer(V1_FEATURE_NAMES)
+    booster = trainer.train(train, validation)
+    assert booster.feature_names == list(V1_FEATURE_NAMES)
+    assert list(trainer.importance(booster, validation)) == list(V1_FEATURE_NAMES)
+    shifted = [
+        replace(r, features=FeatureVector(r.features.values[:13] + (99.0, -7.0, 3.5)))
+        for r in validation
+    ]
+    assert trainer.calibrate(booster, shifted) == trainer.calibrate(booster, validation)
+    x = np.array([r.features.values[:13] for r in validation])
+    direct = booster.predict(xgb.DMatrix(x, feature_names=list(V1_FEATURE_NAMES)))
+    assert direct.shape == (300,)
+
+
+def test_trainer_rejects_unknown_feature_names() -> None:
+    with pytest.raises(ValueError, match="unknown feature"):
+        ModelTrainer(("x",))

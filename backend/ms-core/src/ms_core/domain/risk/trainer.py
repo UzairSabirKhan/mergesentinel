@@ -39,16 +39,16 @@ def smote_neighbors(positives: int) -> int:
     return min(5, positives - 1)
 
 
-def _matrix(rows: list[Row]) -> tuple[np.ndarray, np.ndarray]:
+def _matrix(rows: list[Row], columns: list[int]) -> tuple[np.ndarray, np.ndarray]:
     x = np.array([r.features.values for r in rows], dtype=np.float64).reshape(
         -1, len(FEATURE_NAMES)
     )
     y = np.array([r.label for r in rows], dtype=np.int64)
-    return x, y
+    return x[:, columns], y
 
 
-def _dmatrix(x: np.ndarray, y: np.ndarray | None = None) -> xgb.DMatrix:
-    return xgb.DMatrix(x, label=y, feature_names=list(FEATURE_NAMES), nthread=1)
+def _dmatrix(x: np.ndarray, names: tuple[str, ...], y: np.ndarray | None = None) -> xgb.DMatrix:
+    return xgb.DMatrix(x, label=y, feature_names=list(names), nthread=1)
 
 
 def _log_loss(a: float, b: float, m: np.ndarray, t: np.ndarray) -> float:
@@ -109,12 +109,21 @@ def fit_platt(margins: np.ndarray, labels: np.ndarray) -> Calibration:
 
 
 class ModelTrainer:
-    def __init__(self) -> None:
+    """Trains on ``feature_names`` (default: the current schema). Rows always carry every
+    column of ``FEATURE_NAMES``; a subset such as ``V1_FEATURE_NAMES`` trains the older schema
+    from the same rows (schema-v2 plan, Task 2)."""
+
+    def __init__(self, feature_names: tuple[str, ...] = FEATURE_NAMES) -> None:
+        unknown = [name for name in feature_names if name not in FEATURE_NAMES]
+        if unknown or not feature_names:
+            raise ValueError(f"unknown feature names: {unknown}")
+        self.feature_names = tuple(n for n in FEATURE_NAMES if n in feature_names)
+        self._columns = [FEATURE_NAMES.index(n) for n in self.feature_names]
         self.best_iteration: int | None = None
 
     def train(self, train_rows: list[Row], validation_rows: list[Row]) -> xgb.Booster:
-        x_train, y_train = _matrix(train_rows)
-        x_val, y_val = _matrix(validation_rows)
+        x_train, y_train = _matrix(train_rows, self._columns)
+        x_val, y_val = _matrix(validation_rows, self._columns)
         train_pos, val_pos = int(y_train.sum()), int(y_val.sum())
         if train_pos < MIN_TRAIN_POSITIVES or val_pos < MIN_VALIDATION_POSITIVES:
             raise InsufficientHistory(train_pos, val_pos)
@@ -122,9 +131,9 @@ class ModelTrainer:
         x_res, y_res = smote.fit_resample(x_train, y_train)
         booster = xgb.train(
             dict(TRAINING_PARAMS),
-            _dmatrix(x_res, y_res),
+            _dmatrix(x_res, self.feature_names, y_res),
             num_boost_round=MAX_ROUNDS,
-            evals=[(_dmatrix(x_val, y_val), "validation")],
+            evals=[(_dmatrix(x_val, self.feature_names, y_val), "validation")],
             early_stopping_rounds=EARLY_STOPPING_ROUNDS,
             verbose_eval=False,
         )
@@ -132,12 +141,12 @@ class ModelTrainer:
         return booster[: self.best_iteration + 1]
 
     def calibrate(self, booster: xgb.Booster, validation_rows: list[Row]) -> Calibration:
-        x_val, y_val = _matrix(validation_rows)
-        margins = booster.predict(_dmatrix(x_val), output_margin=True)
+        x_val, y_val = _matrix(validation_rows, self._columns)
+        margins = booster.predict(_dmatrix(x_val, self.feature_names), output_margin=True)
         return fit_platt(margins, y_val)
 
     def importance(self, booster: xgb.Booster, validation_rows: list[Row]) -> dict[str, float]:
-        x_val, _ = _matrix(validation_rows)
-        contributions = booster.predict(_dmatrix(x_val), pred_contribs=True)
-        mean_abs = np.abs(contributions[:, : len(FEATURE_NAMES)]).mean(axis=0)
-        return {name: float(v) for name, v in zip(FEATURE_NAMES, mean_abs, strict=True)}
+        x_val, _ = _matrix(validation_rows, self._columns)
+        contributions = booster.predict(_dmatrix(x_val, self.feature_names), pred_contribs=True)
+        mean_abs = np.abs(contributions[:, : len(self.feature_names)]).mean(axis=0)
+        return {name: float(v) for name, v in zip(self.feature_names, mean_abs, strict=True)}

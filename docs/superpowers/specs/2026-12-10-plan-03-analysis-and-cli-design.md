@@ -1,6 +1,6 @@
 # Plan 03: full analysis in the core and the CLI (design)
 
-Status: builder check done; Uzair's answers recorded (section 10); awaiting approval.
+Status: approved by Uzair 2026-12-10 (answers in section 10).
 Authority: `01_DECISION_LOG — MergeSentinel.md` (D-rows) > Chapter 3 (`Chapter3_MergeSentinel.docx`,
 "SDD") > this document. Where this document adds detail, it says **[call]** (mine, correctable)
 or **[Uzair]** (decided in conversation on 2026-12-10).

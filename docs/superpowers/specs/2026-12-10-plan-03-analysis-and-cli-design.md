@@ -1,6 +1,6 @@
 # Plan 03: full analysis in the core and the CLI (design)
 
-Status: draft, 2026-12-10, awaiting the builder check and Uzair's approval.
+Status: builder check done; Uzair's answers recorded (section 10); awaiting approval.
 Authority: `01_DECISION_LOG — MergeSentinel.md` (D-rows) > Chapter 3 (`Chapter3_MergeSentinel.docx`,
 "SDD") > this document. Where this document adds detail, it says **[call]** (mine, correctable)
 or **[Uzair]** (decided in conversation on 2026-12-10).
@@ -220,7 +220,8 @@ calibration curve. ModelTrainer gains the curve (10 equal-width bins on validati
 - `msentinel retrain`: shallow → 2; runs TrainModel with trigger `cli` and a never-cancelling
   check; stores the training run; prints model type, labelled positives against the minimum
   (30 training / 10 validation), calibration status (and reason), model age, and the merges
-  recorded. Exit 0 on success (including "baseline kept: too few positives"), 2 on failure.
+  recorded. Exit 0 on success (including "baseline kept: too few positives", section 10), 2 on
+  failure.
 - `--model-dir` on both commands.
 
 ## 7. Left to the builder
@@ -231,11 +232,11 @@ output wording within the SDD figure's layout, test fixtures, and the order of t
 ## 8. Risks
 
 - Time: four days for Plans 03–05 and the SDS upload on 12-13. If Plan 03 overruns, cut in
-  this order **[call; Uzair to confirm]**: erosion states → degradation states → custom rules.
+  this order **[Uzair: confirmed]**: erosion states → degradation states → custom rules.
   Each cut is reported "not done", never shown as working.
 - The retrain replay now evaluates policies per merge; PER-9 is re-measured on httpx.
-- The SDD stores `feature_schema_version` as an integer; the code uses `"v2"` (see the
-  builder-check questions).
+- `feature_schema_version` is text (`"v2"`) in the code and the CLI database; Chapter 3's
+  Tables 3.18 and 3.28 change from integer to text (section 10).
 
 ## 9. Answers after the builder check (2026-12-10)
 
@@ -287,3 +288,15 @@ output wording within the SDD figure's layout, test fixtures, and the order of t
 - **Where the states show.** `msentinel retrain` ends by printing the 30-day degradation state
   and each eroding layer pair. `analyze` prints only the SDD figure's lines. Dashboard trends are
   FR6.x, Plan 05.
+
+## 10. Uzair's answers (2026-12-10)
+
+1. **Too few positives is a Succeeded run.** The repository keeps the baseline, and the labelled
+   counts are recorded against the minimum (FR14.6). `training_runs.status = succeeded`,
+   `model_type = baseline`. `msentinel retrain` exits 0. This changes Plan 02's behaviour
+   (`InsufficientHistory` was a Failed run) and its test.
+2. **`feature_schema_version` is text** (`"v2"`). Chapter 3's data dictionary changes, in
+   Table 3.18 (analysis_runs) and Table 3.28 (risk_models), from `integer` to `text`. The code
+   and the shipped baseline are unchanged.
+3. **Cut order confirmed:** erosion states → degradation states → custom rules, each reported
+   "not done" if cut.

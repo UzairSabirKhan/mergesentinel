@@ -236,3 +236,54 @@ output wording within the SDD figure's layout, test fixtures, and the order of t
 - The retrain replay now evaluates policies per merge; PER-9 is re-measured on httpx.
 - The SDD stores `feature_schema_version` as an integer; the code uses `"v2"` (see the
   builder-check questions).
+
+## 9. Answers after the builder check (2026-12-10)
+
+**From the log and the SDD**
+- **Which merges are recorded:** every first-parent integration unit, bots and units that touch
+  no analysed file included (D-248: "every first-parent commit … including direct pushes, rebase
+  merges and unanalysed merges"). A unit with no analysed change gets zero raw deltas.
+  Bot units therefore also go through `measure_deltas` (cheap: they rarely touch analysed
+  files). They remain excluded from training rows, as in Plan 02.
+- **Violating edges** (ledger, ΔArchViolations, erosion): violations that are dependency edges
+  between two files, or a file and a denied package. These are APL direct and transitive deny
+  and closed-layer violations, with `rule_id`, `source_file`, `target_file`, and layers when
+  known (SDD Table 3.25; D-112 "new violating edges"; D-096 key `(rule_id, source_file,
+  target_file)`). Built-in cycle and coupling violations and custom-rule findings are not edges.
+  They are reported in live reports but are not counted in ΔArchViolations, the ledger or
+  erosion, in history or live, so live CDIs stay comparable with history. Custom rules
+  therefore never run during the replay. Erosion pairs need both layers, so package-target
+  edges are in the ledger but in no pair.
+- **Velocity** (FR13.3) is the window's flow: violating edges introduced minus resolved per
+  layer pair, which is `erosion_states.flow`. Stock is the open edges at the end of the window.
+- **CLI tables** (SDD 3.5.6, Table 3.31): the hosted tables' columns (SDD Tables 3.19–3.28)
+  with the differences listed there. `reports` = governance_reports' columns plus `id`,
+  `branch`, `base_sha`, `head_sha`, `model_version`, `created_at`, and no `comment_id`.
+  merge_records has no `pull_request_id` or `coverage`. merge_cdi is Limited only. There are no
+  organization or repository columns. training_runs.trigger_type = `cli`. risk_models paths are
+  under `.git/mergesentinel/models/`. `meta(schema_version)`. Partial unique indexes: one
+  `risk_models` row with status `active`, one `training_runs` row with status `running`, and
+  one open `violation_edges` row per `(rule_id, source_file, target_file)` where
+  `resolved_merge_id` is null.
+- **Report layout** (SRS Figure 2.8.1.2): `Base: <branch> (merge base <sha7>)  Model: <kind>,
+  <age> old`; optional warning line; `Risk: <p> (<Band>)` then three indented
+  `<feature> = <value>  <±contribution>` lines; `Change Impact Score: <x>`; `New violations:
+  <n>` then `<SEVERITY>  <file>:<line>  <rule>` lines; `CDI delta: <x> (Limited Debt Mode)`;
+  `PR Quality Category: <High|Medium|Low>`; `Exit status: <n> (<reason>)`. The reviewers line
+  is omitted (deferred). "provisional" is appended to the CDI line (D-199).
+
+**Calls (mine, correctable)**
+- **History survives a later failure.** Merge records, ledger rows and deltas are facts about
+  commits, written as each unit is replayed and skipped when already present. A run that fails
+  afterwards keeps them; the next retrain resumes. "A failed run changes nothing" (FR14.9)
+  applies to the model. CDI parameters, CDIs and states are computed after the replay, in one
+  transaction.
+- **Reference statistics with few merges.** `cdi_parameters` are recomputed at every retrain
+  while fewer than 200 merges are recorded, then frozen at the first 200.
+- **Minimum history.** Below 30 recorded merges with a CDI, the CDI band is skipped (the quality
+  category uses the other two bands, as when the CDI is unavailable), `degradation_state` is
+  null ("insufficient history"), and erosion is not classified. A window with no merges is
+  Stable.
+- **Where the states show.** `msentinel retrain` ends by printing the 30-day degradation state
+  and each eroding layer pair. `analyze` prints only the SDD figure's lines. Dashboard trends are
+  FR6.x, Plan 05.

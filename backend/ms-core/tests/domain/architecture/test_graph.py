@@ -75,6 +75,23 @@ def test_js_exact_path_first() -> None:
     assert resolve_import("src/m.js", ImportRef("./a.js", 1, "js"), fs) == ("src/a.js",)
 
 
+@pytest.mark.parametrize(
+    ("spec", "present", "expected"),
+    [
+        ("./b.js", "src/b.ts", ("src/b.ts",)),
+        ("./b.js", "src/b.tsx", ("src/b.tsx",)),
+        ("./c.jsx", "src/c.tsx", ("src/c.tsx",)),
+        ("./dir/index.js", "src/dir/index.ts", ("src/dir/index.ts",)),
+        ("./b.js", "src/other.ts", ()),
+    ],
+)
+def test_js_specifier_resolves_to_ts_source(spec: str, present: str, expected: tuple) -> None:
+    """NodeNext / ESM TypeScript imports name the emitted .js file; the source is .ts or .tsx
+    (Uzair, 2026-12-11; whole-codebase review #4). An existing exact file still wins."""
+    fs = files("src/m.ts", present)
+    assert resolve_import("src/m.ts", ImportRef(spec, 1, "js"), fs) == expected
+
+
 def test_js_directory_index() -> None:
     fs = files("src/m.ts", "src/dir/index.tsx")
     assert resolve_import("src/m.ts", ImportRef("./dir", 1, "js"), fs) == ("src/dir/index.tsx",)

@@ -106,7 +106,11 @@ def _js_imports(root: tree_sitter.Node) -> Iterator[ImportRef]:
     for node in _walk(root):
         line = node.start_point.row + 1
         if node.type in ("import_statement", "export_statement"):
-            spec = _string_value(node.child_by_field_name("source"))
+            source = node.child_by_field_name("source")
+            if source is None:  # TypeScript: import d = require("./d")
+                clause = next((c for c in node.children if c.type == "import_require_clause"), None)
+                source = clause.child_by_field_name("source") if clause is not None else None
+            spec = _string_value(source)
             if spec:
                 yield ImportRef(spec, line, "js")
         elif node.type == "call_expression":

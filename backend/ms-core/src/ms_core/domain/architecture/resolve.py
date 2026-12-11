@@ -13,6 +13,9 @@ from ms_core.domain.architecture.imports import ImportRef
 
 PYTHON_ROOTS = ("", "src")
 JS_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx")
+# A TypeScript ESM/NodeNext import names the emitted file; its source is .ts or .tsx (Uzair,
+# 2026-12-11). Tried only after the exact path, so a committed .js file still wins.
+_TS_SOURCES = {".js": (".ts", ".tsx"), ".jsx": (".tsx",)}
 
 
 def resolve_import(importer: str, ref: ImportRef, files: frozenset[str]) -> tuple[str, ...]:
@@ -79,6 +82,8 @@ def _resolve_js(importer: str, spec: str, files: frozenset[str]) -> list[str]:
         if path.startswith(".."):
             return []
         candidates = [path]
+        stem, ext = posixpath.splitext(path)
+        candidates += [stem + ts for ts in _TS_SOURCES.get(ext, ())]  # NodeNext: ./b.js -> b.ts
         candidates += [path + ext for ext in JS_EXTENSIONS]
         candidates += [posixpath.join(path, "index" + ext) for ext in JS_EXTENSIONS]
         for candidate in candidates:

@@ -81,6 +81,11 @@ def test_js_import_export_require_dynamic() -> None:
     ]
 
 
+def test_ts_import_equals_require() -> None:
+    source = b'import d = require("./d");\nimport e = Namespace.E;\n'
+    assert extract_imports("x.ts", source) == [ImportRef("./d", 1, "js")]
+
+
 def test_js_non_literal_require_ignored() -> None:
     assert extract_imports("m.js", b"const m = require(name);\nimport(`./x${y}`);\n") == []
 

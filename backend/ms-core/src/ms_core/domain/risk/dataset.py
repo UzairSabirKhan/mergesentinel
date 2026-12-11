@@ -15,7 +15,7 @@ from ms_core.domain.architecture.graph import DependencyGraph
 from ms_core.domain.debt.measure import RawDeltas, measure_deltas
 from ms_core.domain.history.features import HistoryIndex
 from ms_core.domain.history.units import IntegrationUnit, integration_units, is_bot
-from ms_core.domain.risk.features import FeatureVector, compute_features
+from ms_core.domain.risk.features import FeatureVector, compute_features, is_supported_change
 from ms_core.domain.risk.labelling import TrainingCancelled, UnitLabel
 from ms_core.ports.git import EMPTY_TREE, ChangedFile, GitRepositoryPort
 
@@ -88,7 +88,10 @@ def build_dataset(
         if is_bot(unit.author_name, unit.author_email):
             stats.bots += 1
             if on_unit is not None:  # every first-parent unit is recorded (D-248)
-                deltas = measure_deltas(git, base, unit.sha, changed, base_graph, head_graph)
+                analysed = [
+                    c for c in changed if is_supported_change(c)
+                ]  # as for human merges (D-165)
+                deltas = measure_deltas(git, base, unit.sha, analysed, base_graph, head_graph)
                 on_unit(UnitReplay(unit, base, unit.sha, base_graph, head_graph, changed, deltas))
             continue
         if position > 0:

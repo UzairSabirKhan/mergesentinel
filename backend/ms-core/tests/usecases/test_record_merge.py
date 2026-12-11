@@ -60,6 +60,21 @@ def test_retrain_records_every_first_parent_unit(git_repo: GitRepo, tmp_path: Pa
     assert results.find_merge(shas[3]).deltas == cdi.CdiDeltas(0.0, 0.0, 0.0, 0.0)
 
 
+def test_bot_merge_measured_on_analysed_files_only(git_repo: GitRepo, tmp_path: Path) -> None:
+    """A bot rebuilding a generated bundle changes no analysed file, so its deltas are zero, as
+    for a human merge (D-165 filter; whole-codebase review #5)."""
+    history_repo(git_repo)
+    bundle = "function f(a) { if (a) { return 1 } else if (a > 2) { return 2 } return 3 }\n"
+    bot = git_repo.commit(
+        {"dist/index.js": bundle, "src/api/x.py": "x = 2\n"}, msg="build",
+        author="github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+        when="2024-06-01T00:00:00+00:00",
+    )  # fmt: skip
+    results = _store(tmp_path)
+    retrain(git_repo, tmp_path, results)
+    assert results.find_merge(bot).deltas == cdi.CdiDeltas(0.0, 0.0, 0.0, 0.0)
+
+
 def test_ledger_introduces_and_resolves_edges(git_repo: GitRepo, tmp_path: Path) -> None:
     shas = history_repo(git_repo)
     results = _store(tmp_path)

@@ -44,7 +44,8 @@ class FeatureVector:
         return dict(zip(FEATURE_NAMES, self.values, strict=True))
 
 
-def _supported(change: ChangedFile) -> bool:
+def is_supported_change(change: ChangedFile) -> bool:
+    """A change to an analysed file (risk and debt; D-165): by its new or its old path."""
     return bool(is_analysed(change.path) or (change.old_path and is_analysed(change.old_path)))
 
 
@@ -60,7 +61,7 @@ def compute_features(
     as_of: datetime,
     upto: int | None = None,
 ) -> tuple[FeatureVector, RawDeltas]:
-    supported = [c for c in changed if _supported(c)]
+    supported = [c for c in changed if is_supported_change(c)]
     deltas = measure_deltas(git, base, head, supported, base_graph, head_graph)
     touched = {c.path for c in supported if c.status != "D"}
     new_edges = sum(1 for src, _ in head_graph.edges - base_graph.edges if src in touched)

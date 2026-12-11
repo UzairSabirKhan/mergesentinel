@@ -1,6 +1,7 @@
 """LocalRuleRunner: the CLI's CustomRulePort (FR12.11; D-124, D-216, D-223; spec §6.5).
 
-Runs ``sys.executable -I -S _rule_main.py <input_dir>`` with an empty environment (plus
+Runs ``sys.executable -I _rule_main.py <input_dir>`` (no ``-S``: the child imports
+``ms_core.rules`` from the installed package) with an empty environment (plus
 ``SYSTEMROOT`` on Windows, which Python needs to start), cwd = the input folder, and kills it
 when the time limit expires or either pipe passes 1 MiB.
 Isolation here is best effort, not a sandbox (SDD AD-2).
@@ -75,7 +76,7 @@ class LocalRuleRunner:
     def run(self, rule: CustomRule, input_dir: Path, timeout_s: int) -> RuleResult:
         try:
             proc = subprocess.Popen(
-                [sys.executable, "-I", "-S", str(RUNNER), str(input_dir)],
+                [sys.executable, "-I", str(RUNNER), str(input_dir)],
                 cwd=input_dir, env=_env(), stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 start_new_session=os.name == "posix",

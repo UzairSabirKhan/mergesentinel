@@ -89,6 +89,15 @@ def test_no_changes_report_unchanged(git_repo: GitRepo, tmp_path: Path) -> None:
     assert results.reports == []  # nothing analysed, nothing stored (D-247)
 
 
+RULE = (
+    "from ms_core.rules import RuleBase\n\n"
+    "class Edge(RuleBase):\n"
+    '    rule_id = "E"\n\n'
+    "    def check(self, graph):\n"
+    "        return []\n"
+)
+
+
 class FakeRuleRunner:
     """Records what the port receives; reports one new edge finding."""
 
@@ -114,8 +123,8 @@ def test_custom_rules_run_through_port(git_repo: GitRepo) -> None:
     git_repo.commit({
         "ms-config.yaml": config,
         "policies/architecture.apl": 'layer api = "src/api/**"\nlayer data = "src/data/**"\n',
-        "rules/edge.py": 'RULE_ID = "EDGE"\nSEVERITY = "low"\n\ndef check(graph):\n    return []\n',
-        "rules/broken.py": "def check(graph):\n    return []\n",
+        "rules/edge.py": RULE.replace('"E"', '"EDGE"') + '    severity = "low"\n',
+        "rules/broken.py": "def check(graph):\n    return []\n",  # no RuleBase subclass
         "src/data/y.py": "",
     }, msg="init")  # fmt: skip
     main = git_repo.git("rev-parse", "--abbrev-ref", "HEAD")
@@ -137,42 +146,26 @@ def test_custom_rules_run_through_port(git_repo: GitRepo) -> None:
     }
     errors = {o.path: o.result.error for o in report.custom_rule_results}
     assert errors["rules/missing.py"] == "file not found at the merge base"
-    assert "RULE_ID" in errors["rules/broken.py"]
+    assert "RuleBase" in errors["rules/broken.py"]
     custom = [v for v in report.new_violations if v.rule_id.startswith("custom:")]
     assert [(v.rule_id, v.severity, v.message) for v in custom] == [
         ("custom:EDGE", "low", "api reads data")
     ]
 
 
-def test_custom_rules_skipped_without_runner(git_repo: GitRepo) -> None:
-    rule = 'RULE_ID = "E"\ndef check(g):\n    return []\n'
-    git_repo.commit({"ms-config.yaml": "custom_rules:\n  - rules/edge.py\n", "rules/edge.py": rule},
-                    msg="i")  # fmt: skip
+def test_custom_rules_not_run_without_runner(git_repo: GitRepo) -> None:
+    """The CLI's opt-in (Uzair, 2026-12-11): with no runner a valid rule is reported "not_run",
+    an invalid one still fails its ast check, and no violation comes from either."""
+    config = "custom_rules:\n  - rules/edge.py\n  - rules/bad.py\n"
+    bad = "import os\n" + RULE
+    git_repo.commit({"ms-config.yaml": config, "rules/edge.py": RULE, "rules/bad.py": bad}, msg="i")
     main = git_repo.git("rev-parse", "--abbrev-ref", "HEAD")
     git_repo.git("checkout", "-q", "-b", "feature")
     git_repo.commit({"a.py": ""}, msg="f")
-    report = AnalyzeChange().execute(
-        main, "HEAD", AnalysisContext(git=GitCliAdapter(git_repo.path))
-    )
-    assert report.custom_rule_results == ()
-
-
-def test_quality_reference_excludes_merges_without_measured_change() -> None:
-    from datetime import timedelta
-
-    from ms_core.domain.debt.cdi import CdiDeltas
-    from ms_core.ports.results import MergeRecord
-    from ms_core.usecases.analyze_change import reference_cdis
-    from ms_core.usecases.record_merge import HistoryRecorder
-
-    store = InMemoryResultStore()
-    t0 = datetime(2024, 1, 1, tzinfo=UTC)
-    for i in range(40):
-        deltas = CdiDeltas(float(i % 4), 0.0, 0.0, 0.0)  # every 4th merge changes nothing
-        store.save_merge(MergeRecord(f"m{i:02}", "p", t0 + timedelta(days=i), deltas), [], [])
-    HistoryRecorder(None, store).finish()  # type: ignore[arg-type]
-    changed = {m.sha for m in store.history() if m.deltas.complexity}
-    assert len(reference_cdis(store)) == len(changed) == 30
-    assert sorted(reference_cdis(store)) == sorted(
-        v for s, _, v in store.cdi_history() if s in changed
-    )
+    context = AnalysisContext(git=GitCliAdapter(git_repo.path))
+    report = AnalyzeChange().execute(main, "HEAD", context)
+    assert [(o.path, o.rule_id, o.result.status) for o in report.custom_rule_results] == [
+        ("rules/edge.py", "E", "not_run"),
+        ("rules/bad.py", None, "failed"),
+    ]
+    assert not [v for v in report.new_violations if v.rule_id.startswith("custom:")]

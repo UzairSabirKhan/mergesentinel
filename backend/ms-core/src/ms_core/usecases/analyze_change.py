@@ -187,7 +187,7 @@ class AnalyzeChange:
         _, overlap_warnings = assign_layers(head_graph.files, policy_set)
         violations = context.evaluator.new_violations(policy_set, base_graph, head_graph, config)
         outcomes: tuple[RuleOutcome, ...] = ()
-        if context.rule_runner is not None and config.custom_rules:
+        if config.custom_rules:  # validated always; run only with a runner (CLI opt-in)
             outcomes, custom = _custom_rules(
                 context.rule_runner, git, base, config, policy_set, base_graph, head_graph
             )
@@ -247,7 +247,7 @@ def _choose_model(models: ModelStorePort) -> tuple[RiskModel, str, bool]:
 
 
 def _custom_rules(
-    runner: CustomRulePort,
+    runner: CustomRulePort | None,
     git: GitRepositoryPort,
     base: str,
     config: Config,
@@ -255,8 +255,9 @@ def _custom_rules(
     base_graph: DependencyGraph,
     head_graph: DependencyGraph,
 ) -> tuple[tuple[RuleOutcome, ...], list[Violation]]:
-    """Each configured rule, read at the merge base (FR12.15), validated and run through the
-    port; a rule that is missing, invalid, times out or fails is reported and skipped (FR12.13)."""
+    """Each configured rule, read at the merge base (FR12.15), checked with ast (CON-18) and run
+    through the port; a rule that is missing, invalid, times out or fails is reported and skipped
+    (FR12.13). With no runner (the CLI without --run-custom-rules) a valid rule is "not_run"."""
     present = set(git.list_files(base))
     documents = {
         "base.json": graph_document(base_graph, assign_layers(base_graph.files, policy_set)[0]),
@@ -277,6 +278,9 @@ def _custom_rules(
         problem = rule.validate()
         if problem is not None:
             outcomes.append(RuleOutcome(path, None, RuleResult.failed(problem)))
+            continue
+        if runner is None:
+            outcomes.append(RuleOutcome(path, rule.rule_id, RuleResult("not_run", (), (), None)))
             continue
         with tempfile.TemporaryDirectory(prefix="ms-rule-") as tmp:
             folder = Path(tmp)

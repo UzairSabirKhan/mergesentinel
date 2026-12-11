@@ -37,7 +37,7 @@ class Finding:
 
 @dataclass(frozen=True)
 class RuleResult:
-    status: str  # "completed" | "timed_out" | "failed"
+    status: str  # "completed" | "timed_out" | "failed" | "not_run" (CLI without opt-in)
     base: tuple[Finding, ...]
     head: tuple[Finding, ...]
     error: str | None
@@ -45,6 +45,59 @@ class RuleResult:
     @classmethod
     def failed(cls, error: str) -> RuleResult:
         return cls("failed", (), (), error)
+
+
+# Spec 01 §7 (ACCEPTED, CON-18): the only modules a rule file may import.
+ALLOWED_IMPORTS = ("ms_core.rules", "re", "fnmatch", "collections", "collections.abc",
+                   "itertools", "math")  # fmt: skip
+# Hardening beyond Spec 01 (Uzair, 2026-12-11): ways to reach the interpreter with no import.
+BANNED_NAMES = frozenset({
+    "__import__", "eval", "exec", "compile", "open", "getattr", "setattr", "delattr", "globals",
+    "locals", "vars", "breakpoint", "input", "exit", "quit", "help", "memoryview",
+})  # fmt: skip
+
+
+def _is_rulebase(base: ast.expr) -> bool:
+    return (isinstance(base, ast.Name) and base.id == "RuleBase") or (
+        isinstance(base, ast.Attribute) and base.attr == "RuleBase"
+    )
+
+
+def _string_attribute(cls: ast.ClassDef, name: str) -> str | None:
+    for node in cls.body:
+        targets = node.targets if isinstance(node, ast.Assign) else (
+            [node.target] if isinstance(node, ast.AnnAssign) else [])  # fmt: skip
+        if (
+            any(isinstance(t, ast.Name) and t.id == name for t in targets)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            return node.value.value
+    return None
+
+
+def _hygiene(module: ast.Module) -> str | None:
+    """The first import outside ALLOWED_IMPORTS, banned name or underscore attribute."""
+    allowed = ", ".join(ALLOWED_IMPORTS)
+    for node in ast.walk(module):
+        where = f"line {getattr(node, 'lineno', '?')}"
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                return f"{where}: relative imports are not allowed"
+            names = [node.module or ""]
+            names += [a.name for a in node.names if a.name.startswith("_")]
+        elif isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        else:
+            names = []
+        for name in names:
+            if name.startswith("_") or name not in ALLOWED_IMPORTS:
+                return f"{where}: import of '{name}' is not allowed (allowed: {allowed})"
+        if isinstance(node, ast.Name) and (node.id in BANNED_NAMES or node.id.startswith("__")):
+            return f"{where}: the name '{node.id}' is not allowed in a custom rule"
+        if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+            return f"{where}: the attribute '{node.attr}' is not allowed in a custom rule"
+    return None
 
 
 @dataclass(frozen=True)
@@ -59,47 +112,48 @@ class CustomRule:
         except SyntaxError, ValueError:
             return None
 
-    def _literal(self, name: str) -> str | None:
+    def _rule_classes(self) -> list[ast.ClassDef]:
         module = self._module()
-        for node in module.body if module else ():
-            if isinstance(node, ast.Assign):
-                targets = node.targets
-            elif isinstance(node, ast.AnnAssign):  # RULE_ID: str = "X" (spec §6.5's form)
-                targets = [node.target]
-            else:
-                continue
-            if (
-                any(isinstance(t, ast.Name) and t.id == name for t in targets)
-                and isinstance(node.value, ast.Constant)
-                and isinstance(node.value.value, str)
-            ):
-                return node.value.value
-        return None
+        return [
+            node for node in (module.body if module else [])
+            if isinstance(node, ast.ClassDef) and any(_is_rulebase(b) for b in node.bases)
+        ]  # fmt: skip
 
     def validate(self) -> str | None:
-        """None when the file parses, assigns ``RULE_ID`` a string literal and defines
-        ``check`` with one parameter; otherwise the reason. Nothing else is judged."""
+        """None when the file is a valid RuleBase rule (CON-18, FE-8, Spec 01 §7); otherwise
+        the reason. A pre-check with ``ast``, not a security boundary (Chapter 3)."""
         module = self._module()
         if module is None:
             return "syntax error: the rule file does not parse"
-        if not self._literal("RULE_ID"):
-            return "RULE_ID must be assigned a non-empty string literal"
-        for node in module.body:
+        problem = _hygiene(module)
+        if problem is not None:
+            return problem
+        classes = self._rule_classes()
+        if not classes:
+            return "the rule file must define a subclass of RuleBase (from ms_core.rules)"
+        if len(classes) > 1:
+            return "a rule file must define exactly one RuleBase subclass"
+        cls = classes[0]
+        if not _string_attribute(cls, "rule_id"):
+            return f"{cls.name}.rule_id must be assigned a non-empty string literal"
+        for node in cls.body:
             if isinstance(node, ast.FunctionDef) and node.name == "check":
                 args = node.args
-                if len(args.posonlyargs) + len(args.args) == 1 and not (
+                if len(args.posonlyargs) + len(args.args) == 2 and not (
                     args.vararg or args.kwarg or args.kwonlyargs
                 ):
                     return None
-        return "the rule must define check(graph) with exactly one parameter"
+        return f"{cls.name} must define check(self, graph)"
 
     @property
     def rule_id(self) -> str | None:
-        return self._literal("RULE_ID")
+        classes = self._rule_classes()
+        return _string_attribute(classes[0], "rule_id") if len(classes) == 1 else None
 
     def severity(self, default: str) -> str:
-        """``SEVERITY`` when it is a known severity literal, else the configured default."""
-        value = self._literal("SEVERITY")
+        """``severity`` when it is a known severity literal, else the configured default."""
+        classes = self._rule_classes()
+        value = _string_attribute(classes[0], "severity") if len(classes) == 1 else None
         return value if value in SEVERITIES else default
 
 

@@ -1,5 +1,5 @@
-"""Custom rules: the rule contract, output checks and new findings (Plan 03 Task 10; FR12.11;
-D-124, D-216, D-223; SDD CD-3/CD-5, AD-2, SQ-3; spec §6.5)."""
+"""Custom rules: the RuleBase contract, output checks and new findings (CON-18, FE-8, FR12.11;
+D-012, D-124, D-216, D-223, D-236; SDD CD-3/CD-5, SQ-3; Spec 01 §7; pre-demo design §2)."""
 
 import json
 
@@ -15,35 +15,86 @@ from ms_core.domain.policy.custom import (
     parse_output,
 )
 
-GOOD = 'RULE_ID = "NO_TODO"\n\ndef check(graph):\n    return []\n'
+GOOD = (
+    "import re\n"
+    "from ms_core.rules import RuleBase, finding\n\n"
+    "class NoTodo(RuleBase):\n"
+    '    rule_id = "NO_TODO"\n'
+    '    severity = "low"\n\n'
+    "    def check(self, graph):\n"
+    '        files = [f for f in graph["files"] if re.search("x", f)]\n'
+    '        return [finding("file", f, "todo", file=f) for f in files]\n'
+)
 
 
-def test_validate_requires_rule_id_and_check() -> None:
-    assert CustomRule("r.py", GOOD, 5).validate() is None
-    assert "RULE_ID" in CustomRule("r.py", "def check(g):\n    return []\n", 5).validate()
-    assert (
-        "RULE_ID" in CustomRule("r.py", "RULE_ID = 3\ndef check(g):\n    return []\n", 5).validate()
-    )
-    assert "check" in CustomRule("r.py", 'RULE_ID = "X"\n', 5).validate()
-    two = 'RULE_ID = "X"\ndef check(a, b):\n    return []\n'
-    assert "check" in CustomRule("r.py", two, 5).validate()
-    assert "syntax" in CustomRule("r.py", "def (:\n", 5).validate()
+def rule(source: str) -> CustomRule:
+    return CustomRule("rules/r.py", source, 5)
 
 
-def test_annotated_rule_id_accepted() -> None:
-    """Spec §6.5 writes the contract as ``RULE_ID: str`` (final review M2)."""
-    rule = CustomRule("r.py", 'RULE_ID: str = "X"\nSEVERITY: str = "low"\n'
-                      "def check(graph):\n    return []\n", 5)  # fmt: skip
-    assert rule.validate() is None
-    assert (rule.rule_id, rule.severity("high")) == ("X", "low")
+def error(source: str) -> str:
+    problem = rule(source).validate()
+    assert problem is not None, source
+    return problem
 
 
-def test_rule_id_and_severity() -> None:
-    rule = CustomRule("r.py", GOOD + 'SEVERITY = "low"\n', 5)
-    assert rule.rule_id == "NO_TODO"
-    assert rule.severity("high") == "low"
-    assert CustomRule("r.py", GOOD, 5).severity("medium") == "medium"
-    assert CustomRule("r.py", GOOD + 'SEVERITY = "huge"\n', 5).severity("high") == "high"
+def test_valid_rulebase_rule() -> None:
+    """CON-18 / FE-8: a RuleBase subclass, checked with ast before it runs (Uzair, 2026-12-11)."""
+    assert rule(GOOD).validate() is None
+    assert (rule(GOOD).rule_id, rule(GOOD).severity("high")) == ("NO_TODO", "low")
+
+
+def test_rule_shape() -> None:
+    assert "syntax" in error("class (:\n")
+    assert "RuleBase" in error("def check(graph):\n    return []\n")
+    other = "class Other(RuleBase):\n    rule_id = 'B'\n\n"
+    other += "    def check(self, graph):\n        return []\n"
+    two = GOOD + "\n" + other
+    assert "one RuleBase subclass" in error(two)
+    assert "rule_id" in error(GOOD.replace('rule_id = "NO_TODO"', "rule_id = 3"))
+    assert "rule_id" in error(GOOD.replace('rule_id = "NO_TODO"', 'rule_id = ""'))
+    assert "check(self, graph)" in error(GOOD.replace("def check(self, graph)", "def check(self)"))
+
+
+def test_annotated_attributes_accepted() -> None:
+    annotated = GOOD.replace('rule_id = "NO_TODO"', 'rule_id: str = "NO_TODO"')
+    assert rule(annotated).validate() is None and rule(annotated).rule_id == "NO_TODO"
+    assert rule(GOOD.replace('severity = "low"', 'severity = "huge"')).severity("high") == "high"
+
+
+def test_imports_outside_the_allow_list_rejected() -> None:
+    """Spec 01 §7 (ACCEPTED, CON-18): ms_core.rules, re, fnmatch, collections, itertools, math."""
+    for allowed in ("import fnmatch", "import collections.abc", "from itertools import chain",
+                    "import math as m", "from collections import Counter"):  # fmt: skip
+        assert rule(allowed + "\n" + GOOD).validate() is None, allowed
+    banned_imports = (
+        "import os", "import subprocess", "from pathlib import Path",
+        "import ms_core.adapters.git_cli", "from . import helper", "import re, socket",
+    )  # fmt: skip
+    for banned in banned_imports:
+        assert "not allowed" in error(banned + "\n" + GOOD), banned
+
+
+def test_escape_hatches_rejected() -> None:
+    """Hardening beyond the import list: names and attributes that reach the interpreter without
+    an import. Still hygiene, not a sandbox (Chapter 3, D-012, CON-18)."""
+    body = GOOD.replace("return [finding", "x = {}\n        return [finding")
+    snippets = [
+        "open('/etc/passwd')",
+        "__import__('os')",
+        "eval('1')",
+        "exec('1')",
+        "getattr(graph, 'x')",
+        "().__class__",
+        "graph.__dict__",
+        "globals()",
+        "__builtins__",
+        "vars()",
+        "compile('1', 'f', 'exec')",
+        "breakpoint()",
+    ]
+    for snippet in snippets:
+        source = body.replace("x = {}", f"x = {snippet}")
+        assert "not allowed" in error(source), snippet
 
 
 def _finding(kind: str = "file", value: object = "a.py", line: object = 1, **extra) -> dict:

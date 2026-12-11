@@ -1,5 +1,5 @@
-"""LocalRuleRunner and custom rules in ``msentinel analyze`` (Plan 03 Task 10; FR12.11; D-124,
-D-216, D-223; spec §6.5; Review Focus 4)."""
+"""LocalRuleRunner and custom rules in ``msentinel analyze`` (CON-18, FE-8, FR12.11; D-124,
+D-216, D-223, D-236; Spec 01 §7; pre-demo design §2; Review Focus 4)."""
 
 import json
 import os
@@ -13,29 +13,32 @@ from ms_cli.main import main
 from ms_cli.rule_runner import LocalRuleRunner
 from tests.conftest import CONFIG, Repo
 
-FILES = (
-    'RULE_ID = "FILES"\n\n'
-    "def check(graph):\n"
-    '    print("debug output must not break the result")\n'
-    '    return [{"subject": {"kind": "file", "value": f}, "message": "file " + f,\n'
-    '             "file": f, "line": None} for f in graph["files"]]\n'
+
+def rule_source(rule_id: str, *body: str, imports: str = "") -> str:
+    """A RuleBase rule file whose check() runs ``body`` (one statement per argument)."""
+    lines = [*([imports] if imports else []), "from ms_core.rules import RuleBase, finding", "",
+             "class Rule(RuleBase):", f'    rule_id = "{rule_id}"', "",
+             "    def check(self, graph):", *("        " + b for b in body)]  # fmt: skip
+    return "\n".join(lines) + "\n"
+
+
+# Runner tests call LocalRuleRunner directly, which does not validate, so some of these
+# rules import os on purpose. analyze validates first (CON-18).
+FILES = rule_source(
+    "FILES",
+    'print("debug output must not break the result")',
+    'return [finding("file", f, "file " + f, file=f) for f in graph["files"]]',
 )
-HANG = 'RULE_ID = "HANG"\n\ndef check(graph):\n    while True:\n        pass\n'
-GARBAGE = (
-    'RULE_ID = "GARBAGE"\nimport os\n\n'
-    'def check(graph):\n    os.write(1, b"garbage")\n    return []\n'
+HANG = rule_source("HANG", "while True:", "    pass")
+GARBAGE = rule_source("GARBAGE", 'os.write(1, b"garbage")', "return []", imports="import os")
+BIG = rule_source("BIG", 'return [finding("key", "k", "x" * 2_000_000)]')
+BOOM = rule_source("BOOM", 'raise ValueError("boom")')
+ENV = rule_source(
+    "ENV",
+    'return [finding("key", ",".join(sorted(os.environ)), repr(sys.flags.isolated))]',
+    imports="import os, sys",
 )
-BIG = (
-    'RULE_ID = "BIG"\n\ndef check(graph):\n'
-    '    return [{"subject": {"kind": "key", "value": "k"}, "message": "x" * 2_000_000,\n'
-    '             "file": None, "line": None}]\n'
-)
-BOOM = 'RULE_ID = "BOOM"\n\ndef check(graph):\n    raise ValueError("boom")\n'
-ENV = (
-    'RULE_ID = "ENV"\nimport os, sys\n\ndef check(graph):\n'
-    '    return [{"subject": {"kind": "key", "value": ",".join(sorted(os.environ))},\n'
-    '             "message": repr(sys.flags.isolated), "file": None, "line": None}]\n'
-)
+ESCAPE = rule_source("ESCAPE", "open('ran.txt', 'w').write('x')", "return []", imports="import os")
 
 
 def prepare(tmp_path: Path, source: str) -> tuple[CustomRule, Path]:
@@ -87,37 +90,61 @@ def test_runner_rule_exception_failed(tmp_path: Path) -> None:
     assert "ValueError: boom" in result.error
 
 
-def test_analyze_reports_timed_out_rule_and_continues(work: Repo, capsys) -> None:
+def _commit_rules(work: Repo) -> None:
     work.git("checkout", "-q", "main")
     config = CONFIG + (
-        "custom_rules:\n  - rules/hang.py\n  - rules/garbage.py\n  - rules/big.py\n"
+        "custom_rules:\n  - rules/hang.py\n  - rules/escape.py\n  - rules/big.py\n"
         "  - rules/files.py\nrules:\n  custom_rule_timeout_seconds: 1\n"
     )
-    work.commit({"ms-config.yaml": config, "rules/hang.py": HANG, "rules/garbage.py": GARBAGE,
+    work.commit({"ms-config.yaml": config, "rules/hang.py": HANG, "rules/escape.py": ESCAPE,
                  "rules/big.py": BIG, "rules/files.py": FILES}, "rules")  # fmt: skip
     work.git("push", "-q", "origin", "main")
     work.git("fetch", "-q", "origin")
     work.git("checkout", "-q", "-b", "next")
     work.commit({"src/services/t.py": ""})
+
+
+def test_analyze_runs_custom_rules_only_when_asked(work: Repo, capsys) -> None:
+    """Running a repository's rules is opt-in in the CLI (Uzair, 2026-12-11): without the flag
+    each rule is still checked with ast and reported, but nothing runs."""
+    _commit_rules(work)
     code = main(["analyze"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "  HANG (rules/hang.py): not run (pass --run-custom-rules to run it)" in out
+    assert "  FILES (rules/files.py): not run (pass --run-custom-rules to run it)" in out
+    assert "rules/escape.py: failed (line 1: import of 'os' is not allowed" in out
+    assert not list(Path.cwd().rglob("ran.txt"))
+
+
+def test_analyze_reports_timed_out_rule_and_continues(work: Repo, capsys) -> None:
+    _commit_rules(work)
+    code = main(["analyze", "--run-custom-rules"])
     out = capsys.readouterr().out
     assert code == 1
     assert "custom:FILES" in out and "file src/services/t.py" in out
     assert "New violations: 1" in out
     assert "  HANG (rules/hang.py): timed out (no result within 1 s)" in out
-    assert "  GARBAGE (rules/garbage.py): failed (output is not valid JSON)" in out
+    assert "rules/escape.py: failed (line 1: import of 'os' is not allowed" in out
     assert "  BIG (rules/big.py): failed (output larger than 1 MiB)" in out
     assert "  FILES (rules/files.py): completed" in out
+    assert not list(Path.cwd().rglob("ran.txt"))  # rejected by the ast check, never run
     assert out.rstrip().endswith("Exit status: 1 (new violations found)")
 
 
-FLOOD_OUT = (
-    'RULE_ID = "FLOOD"\nimport os, time\n\ndef check(graph):\n'
-    "    while True:\n        os.write(1, b'x' * 65536)\n        time.sleep(0.001)\n"
+FLOOD_OUT = rule_source(
+    "FLOOD",
+    "while True:",
+    '    os.write(1, b"x" * 65536)',
+    "    time.sleep(0.001)",
+    imports="import os, time",
 )
-FLOOD_ERR = (
-    'RULE_ID = "CHATTY"\nimport time\n\ndef check(graph):\n'
-    "    while True:\n        print('x' * 65535)\n        time.sleep(0.001)\n"
+FLOOD_ERR = rule_source(
+    "CHATTY",
+    "while True:",
+    '    print("x" * 65535)',
+    "    time.sleep(0.001)",
+    imports="import time",
 )
 
 
@@ -137,12 +164,17 @@ def test_runner_stops_flooding_stderr_early(tmp_path: Path) -> None:
     assert (result.status, result.error) == ("failed", "diagnostic output larger than 1 MiB")
 
 
-FORKER = (
-    'RULE_ID = "FORK"\nimport os\n\ndef check(graph):\n'
-    "    pid = os.fork()\n"
-    "    if pid == 0:\n        while True:\n            pass\n"
-    "    with open('child.pid', 'w') as f:\n        f.write(str(pid))\n"
-    "    while True:\n        pass\n"
+FORKER = rule_source(
+    "FORK",
+    "pid = os.fork()",
+    "if pid == 0:",
+    "    while True:",
+    "        pass",
+    "with open('child.pid', 'w') as f:",
+    "    f.write(str(pid))",
+    "while True:",
+    "    pass",
+    imports="import os",
 )
 
 
@@ -171,13 +203,17 @@ def test_runner_kills_processes_the_rule_started(tmp_path: Path) -> None:
     assert not alive
 
 
-FORK_AND_RETURN = (
-    'RULE_ID = "FORKRET"\nimport os\n\ndef check(graph):\n'
-    "    if not os.path.exists('child.pid'):\n"
-    "        pid = os.fork()\n"
-    "        if pid == 0:\n            while True:\n                pass\n"
-    "        with open('child.pid', 'w') as f:\n            f.write(str(pid))\n"
-    "    return []\n"
+FORK_AND_RETURN = rule_source(
+    "FORKRET",
+    "if not os.path.exists('child.pid'):",
+    "    pid = os.fork()",
+    "    if pid == 0:",
+    "        while True:",
+    "            pass",
+    "    with open('child.pid', 'w') as f:",
+    "        f.write(str(pid))",
+    "return []",
+    imports="import os",
 )
 
 

@@ -74,6 +74,11 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument(
         "--model-dir", type=Path, help="keep results and models here instead of .git/mergesentinel"
     )
+    analyze.add_argument(
+        "--run-custom-rules", action="store_true",
+        help="run the Python custom rules listed in ms-config.yaml (they are your repository's "
+        "code; they are checked with ast first, but they are not sandboxed)",
+    )  # fmt: skip
     analyze.set_defaults(handler=run_analyze)
 
     retrain = commands.add_parser(

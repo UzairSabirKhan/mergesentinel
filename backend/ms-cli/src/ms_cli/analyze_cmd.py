@@ -52,7 +52,11 @@ def run_analyze(args: argparse.Namespace) -> int:
         return _error(str(exc))
     branch = _current_branch(root)
     context = AnalysisContext(
-        git, models=models, results=results, branch=branch, rule_runner=LocalRuleRunner()
+        git,
+        models=models,
+        results=results,
+        branch=branch,
+        rule_runner=LocalRuleRunner() if args.run_custom_rules else None,  # opt-in
     )
     try:
         report = AnalyzeChange().execute(default_branch, "HEAD", context)
@@ -133,6 +137,8 @@ def render(
         lines.append("Custom rules:")
         for o in report.custom_rule_results:
             status = o.result.status.replace("_", " ")
+            if o.result.status == "not_run":
+                status = "not run (pass --run-custom-rules to run it)"
             detail = f" ({o.result.error})" if o.result.error else ""
             name = f"{o.rule_id} ({o.path})" if o.rule_id else o.path
             lines.append(f"  {name}: {status}{detail}")

@@ -19,6 +19,8 @@ top 2.5% of past CDIs 0.8–4.9%; size-adjusted + top 2.5%: 1.0–4.9%.
   The CDI shown in reports is unchanged (D-050, D-112 stand).
 - **Sudden Degradation Event:** a merge whose adjusted CDI is above the 97.5th percentile of the
   adjusted CDIs of all earlier measured merges. No MAD, so no floor is needed.
+- **Reference without the merge itself** (review #2): merge i is judged with the fit on the measured
+  merges before it (at most the oldest 200); a merge with no measured change uses those up to its time.
 - **Gradually Degrading / Improving:** unchanged rule (±2 scaled MAD of past window means), applied
   to the adjusted CDI.
 - Population, minimum (30 measured merges) and windows unchanged. A merge with no measured change
@@ -37,7 +39,8 @@ and Chapter 3 (input folder) differ, Chapter 3 wins by the authority order.
   `rule_id`, an optional `severity` literal and a `check(self, graph)` method returning findings
   (`ms_core.rules.finding(kind, value, message, file=None, line=None)`).
 - `ast` pre-check: imports only from `ms_core.rules`, `re`, `fnmatch`, `collections`
-  (incl. `collections.abc`), `itertools`, `math`; no relative imports; additionally rejects the
+  (incl. `collections.abc`), `itertools`, `math`, and from each only its own listed functions and
+  constants (review #1: `fnmatch` re-exports `os`); a module may only be used as `module.name`; no relative imports; additionally rejects the
   names `__import__`, `eval`, `exec`, `compile`, `open`, `getattr`, `setattr`, `delattr`,
   `globals`, `locals`, `vars`, `breakpoint`, `input`, `exit`, `quit`, `help`, `memoryview`, any
   name starting with `__`, and any attribute starting with `_`. Hygiene, never called a sandbox.
@@ -49,8 +52,11 @@ and Chapter 3 (input folder) differ, Chapter 3 wins by the authority order.
 
 ## 3. Other fixes
 
-- TypeScript (Uzair: yes): a relative `.js`/`.jsx`/`.mjs`/`.cjs` specifier that does not exist
-  resolves to the same path with `.ts`/`.tsx` (NodeNext); `import x = require("./m")` is extracted.
+- TypeScript (Uzair: yes): a relative `.js` specifier that does not exist resolves to the same path
+  with `.ts` or `.tsx`, and `.jsx` to `.tsx` (NodeNext); `.mjs`/`.cjs` map to `.mts`/`.cts`, which are
+  not analysed (D-165), so they are not mapped. An existing exact file still wins (TypeScript itself
+  would prefer the `.ts`). `import x = require("./m")` is extracted; `export import x = require(...)`
+  is not (the grammar parses it as an alias).
 - CI: `make venv` installs `evaluation/requirements.txt` (CI failed on pandas).
 - Bot merges: CDI deltas measured on supported files only, as for human merges.
 - README: install and usage. Wheelhouse: a build script; `ethernet_test.sh` also runs `retrain`;

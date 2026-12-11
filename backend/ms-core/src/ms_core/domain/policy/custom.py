@@ -47,10 +47,97 @@ class RuleResult:
         return cls("failed", (), (), error)
 
 
-# Spec 01 §7 (ACCEPTED, CON-18): the only modules a rule file may import.
-ALLOWED_IMPORTS = ("ms_core.rules", "re", "fnmatch", "collections", "collections.abc",
-                   "itertools", "math")  # fmt: skip
-# Hardening beyond Spec 01 (Uzair, 2026-12-11): ways to reach the interpreter with no import.
+# Spec 01 §7 (ACCEPTED, CON-18): the only modules a rule file may import, each with the names a
+# rule may import from it or use on it (None: any public name; math holds no modules). Allowed
+# modules re-export others (fnmatch.os, re.enum.sys), so names are listed, not inherited.
+MODULE_API: dict[str, frozenset[str] | None] = {
+    "ms_core.rules": frozenset({"RuleBase", "finding", "SUBJECT_KINDS"}),
+    "re": frozenset(
+        {
+            "compile",
+            "search",
+            "match",
+            "fullmatch",
+            "split",
+            "findall",
+            "finditer",
+            "sub",
+            "subn",
+            "escape",
+            "error",
+            "PatternError",
+            "Pattern",
+            "Match",
+            "NOFLAG",
+            "IGNORECASE",
+            "I",
+            "MULTILINE",
+            "M",
+            "DOTALL",
+            "S",
+            "VERBOSE",
+            "X",
+            "ASCII",
+            "A",
+        }
+    ),
+    "fnmatch": frozenset({"fnmatch", "fnmatchcase", "filter", "filterfalse", "translate"}),
+    "collections": frozenset(
+        {
+            "Counter",
+            "defaultdict",
+            "deque",
+            "OrderedDict",
+            "namedtuple",
+            "ChainMap",
+        }
+    ),
+    "collections.abc": frozenset(
+        {
+            "Iterable",
+            "Iterator",
+            "Mapping",
+            "MutableMapping",
+            "Sequence",
+            "MutableSequence",
+            "Set",
+            "MutableSet",
+            "Collection",
+            "Container",
+            "Hashable",
+            "Sized",
+        }
+    ),
+    "itertools": frozenset(
+        {
+            "accumulate",
+            "batched",
+            "chain",
+            "combinations",
+            "combinations_with_replacement",
+            "compress",
+            "count",
+            "cycle",
+            "dropwhile",
+            "filterfalse",
+            "groupby",
+            "islice",
+            "pairwise",
+            "permutations",
+            "product",
+            "repeat",
+            "starmap",
+            "takewhile",
+            "tee",
+            "zip_longest",
+        }
+    ),
+    "math": None,
+}
+ALLOWED_IMPORTS = tuple(MODULE_API)
+_PACKAGES = frozenset({"ms_core"})  # parents of an allowed module, usable only to reach it
+# Hardening beyond Spec 01 (Uzair, 2026-12-11): builtins that reach the interpreter or the file
+# system without an import.
 BANNED_NAMES = frozenset({
     "__import__", "eval", "exec", "compile", "open", "getattr", "setattr", "delattr", "globals",
     "locals", "vars", "breakpoint", "input", "exit", "quit", "help", "memoryview",
@@ -76,27 +163,84 @@ def _string_attribute(cls: ast.ClassDef, name: str) -> str | None:
     return None
 
 
-def _hygiene(module: ast.Module) -> str | None:
-    """The first import outside ALLOWED_IMPORTS, banned name or underscore attribute."""
+def _allowed_name(module: str, name: str) -> bool:
+    if name.startswith("_"):
+        return False
+    api = MODULE_API.get(module, frozenset())
+    return api is None or name in api
+
+
+def _bindings(module: ast.Module) -> tuple[dict[str, str], str | None]:
+    """Local names bound to modules by imports, and the first import problem."""
     allowed = ", ".join(ALLOWED_IMPORTS)
+    bound: dict[str, str] = {}
     for node in ast.walk(module):
         where = f"line {getattr(node, 'lineno', '?')}"
-        if isinstance(node, ast.ImportFrom):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name not in MODULE_API:
+                    return (
+                        bound,
+                        f"{where}: import of '{alias.name}' is not allowed (allowed: {allowed})",
+                    )
+                if alias.asname:
+                    bound[alias.asname] = alias.name
+                else:
+                    top = alias.name.split(".")[0]
+                    bound[top] = top
+        elif isinstance(node, ast.ImportFrom):
             if node.level:
-                return f"{where}: relative imports are not allowed"
-            names = [node.module or ""]
-            names += [a.name for a in node.names if a.name.startswith("_")]
-        elif isinstance(node, ast.Import):
-            names = [a.name for a in node.names]
-        else:
-            names = []
-        for name in names:
-            if name.startswith("_") or name not in ALLOWED_IMPORTS:
-                return f"{where}: import of '{name}' is not allowed (allowed: {allowed})"
+                return bound, f"{where}: relative imports are not allowed"
+            source = node.module or ""
+            if source not in MODULE_API:
+                return bound, f"{where}: import of '{source}' is not allowed (allowed: {allowed})"
+            for alias in node.names:
+                if f"{source}.{alias.name}" in MODULE_API:
+                    bound[alias.asname or alias.name] = f"{source}.{alias.name}"
+                elif not _allowed_name(source, alias.name):
+                    return (
+                        bound,
+                        f"{where}: importing '{alias.name}' from '{source}' is not allowed",
+                    )
+    return bound, None
+
+
+def _module_path(node: ast.expr, bound: dict[str, str]) -> str | None:
+    """The module an expression names (``fnmatch``, ``collections.abc``), if it names one."""
+    if isinstance(node, ast.Name):
+        return bound.get(node.id)
+    if isinstance(node, ast.Attribute):
+        parent = _module_path(node.value, bound)
+        full = f"{parent}.{node.attr}" if parent else None
+        return full if full in MODULE_API or full in _PACKAGES else None
+    return None
+
+
+def _hygiene(module: ast.Module) -> str | None:
+    """The first disallowed import, module use, banned name or private attribute."""
+    bound, problem = _bindings(module)
+    if problem is not None:
+        return problem
+    used_as_base = {id(n.value) for n in ast.walk(module) if isinstance(n, ast.Attribute)}
+    for node in ast.walk(module):
+        where = f"line {getattr(node, 'lineno', '?')}"
         if isinstance(node, ast.Name) and (node.id in BANNED_NAMES or node.id.startswith("__")):
             return f"{where}: the name '{node.id}' is not allowed in a custom rule"
         if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
             return f"{where}: the attribute '{node.attr}' is not allowed in a custom rule"
+        if isinstance(node, ast.MatchClass) and any(a.startswith("_") for a in node.kwd_attrs):
+            return f"{where}: private attributes are not allowed in match patterns"
+        if isinstance(node, ast.Attribute):
+            parent = _module_path(node.value, bound)
+            if parent is not None:
+                full = f"{parent}.{node.attr}"
+                if full not in MODULE_API and not _allowed_name(parent, node.attr):
+                    return f"{where}: '{full}' is not allowed in a custom rule"
+        names_module = (
+            isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in bound
+        ) or (isinstance(node, ast.Attribute) and _module_path(node, bound) is not None)
+        if names_module and id(node) not in used_as_base:
+            return f"{where}: using a module as a value is not allowed (write module.name)"
     return None
 
 

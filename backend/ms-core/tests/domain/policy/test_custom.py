@@ -97,6 +97,46 @@ def test_escape_hatches_rejected() -> None:
         assert "not allowed" in error(source), snippet
 
 
+def test_modules_expose_only_their_own_api() -> None:
+    """Allowed modules re-export others (fnmatch.os, re.enum.sys): only each module's own
+    functions and constants may be imported or used, and a module may not be passed around as a
+    value (pre-demo review #1). Still hygiene, not a sandbox."""
+    body = GOOD.replace("return [finding", "x = {}\n        return [finding")
+    bypasses = [
+        ("import fnmatch\n", "fnmatch.os.system('id')"),
+        ("from fnmatch import os\n", "os.system('id')"),
+        ("", "re.enum.sys.modules"),
+        ("import fnmatch\n", "[fnmatch][0].os"),
+        ("import collections\n", "collections.abc.sys"),
+        ("import ms_core.rules\n", "ms_core.adapters"),
+    ]
+    for imports, snippet in bypasses:
+        source = imports + body.replace("x = {}", f"x = {snippet}")
+        assert "not allowed" in error(source), snippet
+    fine = [
+        ("import fnmatch\n", "fnmatch.fnmatch('a.py', '*.py')"),
+        ("from itertools import chain\n", "list(chain([1], [2]))"),
+        ("import collections.abc\n", "collections.abc.Mapping"),
+        ("import ms_core.rules\n", "ms_core.rules.finding"),
+        ("import math as m\n", "m.sqrt(4)"),
+        ("", "re.compile('x').search('x')"),
+    ]
+    for imports, snippet in fine:
+        source = imports + body.replace("x = {}", f"x = {snippet}")
+        assert rule(source).validate() is None, snippet
+
+
+def test_match_patterns_cannot_reach_private_attributes() -> None:
+    source = GOOD.replace(
+        "return [finding",
+        "match self.check:\n"
+        "            case object(__func__=object(__globals__=g)):\n"
+        "                pass\n"
+        "        return [finding",
+    )
+    assert "not allowed" in error(source)
+
+
 def _finding(kind: str = "file", value: object = "a.py", line: object = 1, **extra) -> dict:
     return {"subject": {"kind": kind, "value": value}, "message": "m", "file": "a.py",
             "line": line, **extra}  # fmt: skip

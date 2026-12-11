@@ -1,11 +1,11 @@
-Ethernet Test rehearsal 2026-12-11T03:18:58+03:00 on Linux 6.18.44-fc-v1523 x86_64
+Ethernet Test rehearsal 2026-12-11T03:42:21+03:00 on Linux 6.18.44-fc-v1523 x86_64
 1. Confirm the machine is offline
 offline: confirmed
 2. Install from the wheelhouse only
-$ /root/.local/bin/python3.14 -m venv /tmp/tmp.h4YtUBbcrw/ms-offline
+$ /root/.local/bin/python3.14 -m venv /tmp/tmp.bJKMKbqifj/ms-offline
 exit: 0
 
-$ /tmp/tmp.h4YtUBbcrw/ms-offline/bin/pip install --no-index --find-links /tmp/wheelhouse msentinel
+$ /tmp/tmp.bJKMKbqifj/ms-offline/bin/pip install --no-index --find-links /tmp/wheelhouse msentinel
 Looking in links: /tmp/wheelhouse
 Processing /tmp/wheelhouse/msentinel-0.1.0-py3-none-any.whl
 Processing /tmp/wheelhouse/msentinel_core-0.1.0-py3-none-any.whl (from msentinel)
@@ -33,53 +33,57 @@ Installing collected packages: tree-sitter-typescript, tree-sitter-python, tree-
 Successfully installed cloudpickle-3.1.3 imbalanced-learn-0.14.2 joblib-1.6.0 jscpd-5.4.3 lizard-1.26.1 msentinel-0.1.0 msentinel-core-0.1.0 narwhals-2.31.0 numpy-2.5.5 pathspec-1.1.1 pygments-2.21.0 pyyaml-6.0.4 scikit-learn-1.9.1 scipy-1.18.1 sklearn-compat-0.1.7 threadpoolctl-3.8.0 tree-sitter-0.27.0 tree-sitter-javascript-0.25.0 tree-sitter-python-0.25.0 tree-sitter-typescript-0.23.2 xgboost-cpu-3.4.1
 exit: 0
 
-$ /tmp/tmp.h4YtUBbcrw/ms-offline/bin/msentinel --version
+$ /tmp/tmp.bJKMKbqifj/ms-offline/bin/msentinel --version
 msentinel 0.1.0
 exit: 0
 
 3. Validate the policy file (expect exit 0 valid, 1 errors)
-$ /tmp/tmp.h4YtUBbcrw/ms-offline/bin/msentinel policy check /tmp/rehearsal/architecture.apl
+$ /tmp/tmp.bJKMKbqifj/ms-offline/bin/msentinel policy check policies/architecture.apl
 valid
 exit: 0
 
 4. Retrain on the default branch's history (expect exit 0)
-$ /tmp/tmp.h4YtUBbcrw/ms-offline/bin/msentinel retrain
-Retrained on origin/master (e347fb5): 1421 integration commits
+$ /tmp/tmp.bJKMKbqifj/ms-offline/bin/msentinel retrain
+Retrained on origin/master (d1cf7a9): 1422 integration commits
 Model in use: baseline
   baseline kept: 98 training / 8 validation positives (minimum 30 / 10)
 Labelled positives: 106 (minimum 30 training / 10 validation)
 Calibration: calibrated (bundled baseline)
 Model age: 2 days
-Merges recorded: 1421 new, 1421 in history
-Degradation (30 days to 2026-11-26): Stable
+Merges recorded: 1422 new, 1422 in history
+Degradation (30 days to 2026-12-11): Stable
 Erosion (30 days): no eroding layer pairs
 exit: 0
 
 5. Analyse the current branch (expect exit 0 or 1, never 2)
-$ /tmp/tmp.h4YtUBbcrw/ms-offline/bin/msentinel analyze
-Base: origin/master (merge base e347fb5)  Model: baseline, 2 days old
-Risk: 0.09 (Low)
-  change_impact = 0.879         -0.70
-  file_age_days = 689           -0.47
-  delta_duplication = -0.00202  +0.40
-Change Impact Score: 0.88
+$ /tmp/tmp.bJKMKbqifj/ms-offline/bin/msentinel analyze
+Base: origin/master (merge base d1cf7a9)  Model: baseline, 2 days old
+Risk: 0.11 (Low)
+  change_impact = 0.864         -0.72
+  file_age_days = 703           -0.46
+  delta_duplication = -0.00202  +0.41
+Change Impact Score: 0.86
 New violations: 0
 CDI delta: -0.07 (Limited Debt Mode, provisional)
 PR Quality Category: Medium
+Custom rules:
+  NO_TRANSPORT_TO_MODELS (rules/no_private_cross_imports.py): not run (pass --run-custom-rules to run it)
 Exit status: 0 (no new violations)
 exit: 0
 
 6. Analyse again, running the repository's custom rules (expect exit 0 or 1)
-$ /tmp/tmp.h4YtUBbcrw/ms-offline/bin/msentinel analyze --run-custom-rules
-Base: origin/master (merge base e347fb5)  Model: baseline, 2 days old
-Risk: 0.09 (Low)
-  change_impact = 0.879         -0.70
-  file_age_days = 689           -0.47
-  delta_duplication = -0.00202  +0.40
-Change Impact Score: 0.88
+$ /tmp/tmp.bJKMKbqifj/ms-offline/bin/msentinel analyze --run-custom-rules
+Base: origin/master (merge base d1cf7a9)  Model: baseline, 2 days old
+Risk: 0.11 (Low)
+  change_impact = 0.864         -0.72
+  file_age_days = 703           -0.46
+  delta_duplication = -0.00202  +0.41
+Change Impact Score: 0.86
 New violations: 0
 CDI delta: -0.07 (Limited Debt Mode, provisional)
 PR Quality Category: Medium
+Custom rules:
+  NO_TRANSPORT_TO_MODELS (rules/no_private_cross_imports.py): completed
 Exit status: 0 (no new violations)
 exit: 0
 

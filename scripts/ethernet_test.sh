@@ -6,7 +6,8 @@
 # Build the wheelhouse first, with network: scripts/build_wheelhouse.sh <wheelhouse-dir> linux
 # Every command and its exit code are written to a log file in $LOG_DIR (default: $HOME),
 # outside the repository, to keep as evidence.
-# The repository must be a full (non-shallow) clone with origin/HEAD set.
+# The repository must be a full (non-shallow) clone with origin/HEAD set, and its default branch
+# must list at least one custom rule in ms-config.yaml (step 6 checks that one completed).
 set -u
 
 WHEELHOUSE=${1:?usage: ethernet_test.sh <wheelhouse-dir> <repository> [policy-file]}
@@ -51,5 +52,10 @@ record "$VENV/bin/msentinel" analyze
 
 echo "6. Analyse again, running the repository's custom rules (expect exit 0 or 1)" | tee -a "$LOG"
 record "$VENV/bin/msentinel" analyze --run-custom-rules
+if ! tail -n 60 "$LOG" | grep -q ": completed$"; then
+    echo "FAIL: no custom rule completed; list one under custom_rules in ms-config.yaml on the" \
+         "default branch of the rehearsal repository" | tee -a "$LOG"
+    exit 2
+fi
 
 echo "Log written to $LOG"

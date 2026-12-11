@@ -20,6 +20,7 @@ class MergeRecord:
     merged_at: datetime
     deltas: CdiDeltas  # raw component deltas (kept so the CDI can be recomputed)
     degradation_state: str | None = None
+    lines_changed: int = 0  # added + deleted in analysed files: the size adjusted for (§1)
 
 
 @dataclass(frozen=True)

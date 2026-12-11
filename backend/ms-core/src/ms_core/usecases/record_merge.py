@@ -18,6 +18,7 @@ from ms_core.domain.debt.cdi import CdiCalculator, is_edge_violation
 from ms_core.domain.policy.evaluator import PolicyEvaluator
 from ms_core.domain.policy.layers import assign_layers
 from ms_core.domain.risk.dataset import UnitReplay
+from ms_core.domain.risk.features import is_supported_change
 from ms_core.ports.git import GitRepositoryPort
 from ms_core.ports.results import MergeRecord, ResultStorePort, ViolationEdge
 from ms_core.usecases.analyze_change import load_policies
@@ -65,7 +66,10 @@ class HistoryRecorder:
             for v in introduced
         ]  # fmt: skip
         deltas = self._calculator.deltas(replay.deltas, introduced)
-        record = MergeRecord(replay.unit.sha, replay.base, replay.unit.merged_at, deltas)
+        lines = sum(c.added + c.deleted for c in replay.changed if is_supported_change(c))
+        record = MergeRecord(
+            replay.unit.sha, replay.base, replay.unit.merged_at, deltas, lines_changed=lines
+        )
         self._store.save_merge(record, edges, resolved)
         self.recorded += 1
 
@@ -111,20 +115,24 @@ class HistoryRecorder:
         change form the statistics; a merge without one gets the state of that population's
         window as of its own time. Only changed states are written, so a retrain that adds
         nothing writes nothing."""
-        changed = {m.sha for m in history if m.deltas.measured_change}
+        measured = {m.sha: m for m in history if m.deltas.measured_change}
         cdis = sorted(self._store.cdi_history(), key=lambda row: row[1])
-        measured = [(sha, t, v) for sha, t, v in cdis if sha in changed]
-        population = [(t, v) for _, t, v in measured]
+        rows = [(sha, t, v) for sha, t, v in cdis if sha in measured]
+        adjusted = self._calculator.size_adjusted(
+            [(t, v, measured[sha].lines_changed) for sha, t, v in rows]
+        )
         states = dict(zip(
-            (sha for sha, _, _ in measured),
-            self._calculator.degradation_states(population, "30d"),
+            (sha for sha, _, _ in rows),
+            self._calculator.degradation_states(adjusted, "30d"),
             strict=True,
         ))  # fmt: skip
         stored = {m.sha: m.degradation_state for m in history}
         for sha, merged_at, _ in cdis:
             if sha in states:
                 state = states[sha]
-            else:
-                state = self._calculator.degradation_state(population, "30d", merged_at)
+            else:  # no measured change: the window's state, never a sudden event of its own
+                state = self._calculator.degradation_state(
+                    adjusted, "30d", merged_at, own_merge=False
+                )
             if stored.get(sha) != state:
                 self._store.set_degradation_state(sha, state)

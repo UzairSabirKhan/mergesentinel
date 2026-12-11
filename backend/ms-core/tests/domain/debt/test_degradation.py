@@ -2,6 +2,7 @@
 Sudden Degradation Event above median + 2.5 x scaled MAD, Leys et al. 2013; gradual = window
 mean beyond 1 scaled MAD of the past window means; fewer than 30 merges → None)."""
 
+import math
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from ms_core.adapters.memory_results import InMemoryResultStore
 from ms_core.domain.debt.cdi import (
     GRADUAL_K,
+    SUDDEN_QUANTILE,
     WINDOWS,
     CdiCalculator,
     CdiDeltas,
@@ -148,3 +150,69 @@ def test_finish_ignores_merges_without_measured_change() -> None:
 
 def test_no_measured_merges_gives_no_states() -> None:
     assert CdiCalculator().degradation_states([], "30d") == []
+
+
+# --- Size-adjusted CDI with a percentile rule (Uzair, 2026-12-11; pre-demo design §1) ----------
+
+
+def test_sudden_is_above_the_975th_percentile_of_past_values() -> None:
+    assert SUDDEN_QUANTILE == 0.975
+    assert state(noise(40) + [0.1]) != "sudden_degradation_event"  # equals the past maximum
+    assert state(noise(40) + [0.11]) == "sudden_degradation_event"
+
+
+def test_frequent_large_merges_are_not_sudden() -> None:
+    """Two populations (many small merges, some large ones), as on express: a large merge is
+    ordinary there. Median + 2.5 scaled MAD called it sudden; the percentile does not."""
+    values = [1.0 if i % 4 == 0 else (0.01 if i % 2 else -0.01) for i in range(40)]
+    assert state(values + [1.0]) != "sudden_degradation_event"
+
+
+def test_size_adjustment_removes_what_size_explains() -> None:
+    calc = CdiCalculator()
+    sizes = [10, 40, 200, 3, 900, 25, 60]
+    rows = [(T0 + timedelta(days=i), 0.05 + 0.2 * math.log1p(n), n) for i, n in enumerate(sizes)]
+    adjusted = calc.size_adjusted(rows)
+    assert [t for t, _ in adjusted] == [t for t, _, _ in rows]
+    assert all(abs(v) < 1e-9 for _, v in adjusted)
+    # the fit uses the reference merges only (the oldest 200), then applies to every merge
+    ref = [(T0 + timedelta(days=i), 0.05 + 0.2 * math.log1p(sizes[i % 7]), sizes[i % 7])
+           for i in range(200)]  # fmt: skip
+    late = ref + [(T0 + timedelta(days=400), 5.0, 10)]
+    assert calc.size_adjusted(late)[-1][1] == pytest.approx(5.0 - (0.05 + 0.2 * math.log1p(10)))
+    assert calc.size_adjusted([]) == []
+
+
+def test_big_merge_typical_for_its_size_is_not_sudden() -> None:
+    """The largest CDI ever, but no larger than its size predicts: not sudden after adjustment;
+    a merge far above its size's prediction is."""
+    sizes = [10 + (i * 37) % 400 for i in range(60)]
+    rows = [(T0 + timedelta(days=i), 0.1 * math.log1p(n) + (0.01 if i % 2 else -0.01), n)
+            for i, n in enumerate(sizes)]  # fmt: skip
+    calc = CdiCalculator()
+    big = rows + [(T0 + timedelta(days=60), 0.1 * math.log1p(100_000), 100_000)]
+    adjusted = calc.size_adjusted(big)
+    assert big[-1][1] == max(v for _, v, _ in big)
+    assert calc.degradation_states(adjusted, "30d")[-1] != "sudden_degradation_event"
+    odd = rows + [(T0 + timedelta(days=60), 0.1 * math.log1p(20) + 1.0, 20)]
+    assert calc.degradation_states(calc.size_adjusted(odd), "30d")[-1] == "sudden_degradation_event"
+
+
+def test_unchanged_merge_sharing_a_timestamp_is_not_sudden() -> None:
+    """A merge with no measured change takes the window's state but never a sibling's sudden
+    event, even at the same second (whole-codebase review minor)."""
+    store = InMemoryResultStore()
+    for i in range(40):
+        deltas = CdiDeltas(1.0 + i % 5, 0.0, 0.0, 0.0)
+        store.save_merge(
+            MergeRecord(f"m{i:03}", "p", T0 + timedelta(days=i), deltas, None, 50), [], []
+        )
+    spike_time = T0 + timedelta(days=40)
+    store.save_merge(
+        MergeRecord("spike", "p", spike_time, CdiDeltas(90.0, 9.0, 0.0, 0.0), None, 50), [], []
+    )
+    store.save_merge(MergeRecord("docs", "p", spike_time, ZERO_DELTAS, None, 0), [], [])
+    HistoryRecorder(None, store).finish()  # type: ignore[arg-type]
+    states = {m.sha: m.degradation_state for m in store.history()}
+    assert states["spike"] == "sudden_degradation_event"
+    assert states["docs"] not in (None, "sudden_degradation_event")

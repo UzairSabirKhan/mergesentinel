@@ -35,7 +35,9 @@ def test_schema_created_with_meta_and_partial_indexes(tmp_path: Path) -> None:
         "meta", "reports", "report_violations", "merge_records", "merge_cdi", "cdi_parameters",
         "violation_edges", "erosion_states", "training_runs", "risk_models",
     } <= tables  # fmt: skip
-    assert db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone() == ("1",)
+    assert db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone() == (
+        "2",
+    )  # 2: lines_changed (pre-demo design §1)
     partial = {
         r[0]
         for r in db.execute(
@@ -148,3 +150,19 @@ def test_unreadable_database_gives_delete_advice(tmp_path: Path) -> None:
     with pytest.raises(UnsupportedSchema) as exc:
         SqliteResultStore(foreign)
     assert str(exc.value).endswith(f"delete {foreign} and run msentinel retrain")
+
+
+def test_lines_changed_round_trip(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from ms_core.domain.debt.cdi import CdiDeltas
+    from ms_core.ports.results import MergeRecord
+
+    from ms_cli.storage import SCHEMA_VERSION
+
+    assert SCHEMA_VERSION == "2"  # merge_records.lines_changed (pre-demo design §1)
+    store = SqliteResultStore(tmp_path / "r.db")
+    when = datetime(2024, 1, 1, tzinfo=UTC)
+    store.save_merge(MergeRecord("a" * 40, "b" * 40, when, CdiDeltas(1, 0, 0, 0), None, 17), [], [])
+    assert store.find_merge("a" * 40).lines_changed == 17
+    assert [m.lines_changed for m in store.history()] == [17]

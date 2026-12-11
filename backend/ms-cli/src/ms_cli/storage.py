@@ -23,7 +23,7 @@ from ms_core.domain.debt.cdi import CdiDeltas, CdiParameters, CdiRecord
 from ms_core.domain.risk.model import RiskModel
 from ms_core.ports.results import ErosionState, MergeRecord, ReportRecord, ViolationEdge
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"  # 2: merge_records.lines_changed (pre-demo design §1)
 
 _SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -61,7 +61,8 @@ CREATE TABLE merge_records (
     merged_at TEXT NOT NULL,
     degradation_state TEXT CHECK (degradation_state IN
         ('improving', 'stable', 'gradually_degrading', 'sudden_degradation_event')),
-    raw_deltas TEXT NOT NULL
+    raw_deltas TEXT NOT NULL,
+    lines_changed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX merge_records_by_time ON merge_records (merged_at);
 CREATE TABLE cdi_parameters (
@@ -284,12 +285,14 @@ class SqliteResultStore:
 
     @staticmethod
     def _merge(row: tuple) -> MergeRecord:
-        sha, parent, merged_at, state, raw = row
-        return MergeRecord(sha, parent, _dt(merged_at), CdiDeltas(**json.loads(raw)), state)
+        sha, parent, merged_at, state, raw, lines = row
+        deltas = CdiDeltas(**json.loads(raw))
+        return MergeRecord(sha, parent, _dt(merged_at), deltas, state, lines)
 
     def find_merge(self, sha: str) -> MergeRecord | None:
         row = self.connection.execute(
-            "SELECT integration_commit_sha, parent_sha, merged_at, degradation_state, raw_deltas "
+            "SELECT integration_commit_sha, parent_sha, merged_at, degradation_state, raw_deltas, "
+            "lines_changed "
             "FROM merge_records WHERE integration_commit_sha=?",
             (sha,),
         ).fetchone()
@@ -307,9 +310,10 @@ class SqliteResultStore:
         with self.connection:
             self.connection.execute(
                 "INSERT INTO merge_records (id, integration_commit_sha, parent_sha, merged_at, "
-                "degradation_state, raw_deltas) VALUES (?, ?, ?, ?, ?, ?)",
+                "degradation_state, raw_deltas, lines_changed) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (merge_id, record.sha, record.parent, record.merged_at.isoformat(),
-                 record.degradation_state, json.dumps(record.deltas.as_dict(), sort_keys=True)),
+                 record.degradation_state, json.dumps(record.deltas.as_dict(), sort_keys=True),
+                 record.lines_changed),
             )  # fmt: skip
             for rule_id, source, target in resolved:
                 self.connection.execute(
@@ -328,7 +332,8 @@ class SqliteResultStore:
 
     def history(self) -> list[MergeRecord]:
         rows = self.connection.execute(
-            "SELECT integration_commit_sha, parent_sha, merged_at, degradation_state, raw_deltas "
+            "SELECT integration_commit_sha, parent_sha, merged_at, degradation_state, raw_deltas, "
+            "lines_changed "
             "FROM merge_records ORDER BY rowid"
         ).fetchall()
         return [self._merge(r) for r in rows]

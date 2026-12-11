@@ -38,7 +38,9 @@ WINDOWS = ("7d", "30d", "90d", "last50")
 _WINDOW_DAYS = {"7d": 7, "30d": 30, "90d": 90}
 LAST_N = 50
 SCALED_MAD = 1.4826  # MAD → SD under normality (Leys et al. 2013)
-SUDDEN_K = 2.5  # Leys et al. 2013, "moderately conservative"
+SUDDEN_QUANTILE = (
+    0.975  # sudden: above this percentile of earlier adjusted CDIs (Uzair, 2026-12-11)
+)
 GRADUAL_K = 2.0  # band of past window means, in scaled MADs (Uzair, final review; was 1)
 _EDGE_RULES = ("deny:", "closed:", "package:")
 
@@ -119,13 +121,18 @@ def window_start(times: list[datetime], window: str, as_of: datetime) -> int:
 
 
 def _classify(
-    merge_cdi: float | None, window_mean: float, cdis: np.ndarray, past_means: np.ndarray
+    merge_value: float | None, window_mean: float, past_values: np.ndarray, past_means: np.ndarray
 ) -> str:
-    """``merge_cdi`` is the CDI of the merge at as_of (None between merges). Only that merge
-    can be sudden (Uzair, final review: per merge, not any merge in the window, which on
-    heavy-tailed histories flagged a month after every large merge)."""
-    median, mad = _median_mad(cdis)
-    if merge_cdi is not None and merge_cdi > median + SUDDEN_K * mad:
+    """``merge_value`` is the (size-adjusted) CDI of the merge at as_of, or None between merges or
+    for a merge with no measured change. Only that merge can be sudden: its value is above the
+    97.5th percentile of every earlier value (pre-demo design §1). The percentile replaced
+    median + 2.5 scaled MAD, which flagged 9.5-27.8% of measured merges on five histories
+    because their CDIs mix many small merges with a sizeable share of large ones."""
+    if (
+        merge_value is not None
+        and past_values.size
+        and merge_value > float(np.quantile(past_values, SUDDEN_QUANTILE))
+    ):
         return "sudden_degradation_event"
     if past_means.size == 0:
         return "stable"
@@ -168,13 +175,18 @@ class CdiCalculator:
         return CdiRecord("limited", deltas, standardised, value, p.provisional)
 
     def degradation_state(
-        self, history: list[tuple[datetime, float]], window: str, as_of: datetime
+        self,
+        history: list[tuple[datetime, float]],
+        window: str,
+        as_of: datetime,
+        *,
+        own_merge: bool = True,
     ) -> str | None:
         """The window's state as of ``as_of`` (spec §5; D-053, D-114, FR13.4).
 
         ``history`` is (merged_at, CDI) oldest first. None below 30 merges up to ``as_of``; an
         empty window is stable; the merge at ``as_of`` is a Sudden Degradation Event when its own
-        CDI is above median + 2.5 scaled MAD of every CDI up to ``as_of``; otherwise the window
+        value is above the 97.5th percentile of the earlier values; otherwise the window
         mean is compared with the median and scaled MAD of the same window's mean at every
         earlier merge position.
         """
@@ -187,10 +199,10 @@ class CdiCalculator:
         means = self._window_means(times, values, window)
         if lo == len(times):
             return "stable"
-        at_merge = times[-1] == as_of
+        at_merge = own_merge and times[-1] == as_of  # False: a merge with no measured change
         earlier = len(times) - 1 if at_merge else len(times)
-        merge_cdi = float(values[-1]) if at_merge else None
-        return _classify(merge_cdi, float(values[lo:].mean()), values, means[:earlier])
+        merge_value = float(values[-1]) if at_merge else None
+        return _classify(merge_value, float(values[lo:].mean()), values[:earlier], means[:earlier])
 
     def degradation_states(
         self, history: list[tuple[datetime, float]], window: str
@@ -210,8 +222,26 @@ class CdiCalculator:
                 states.append(None)
                 continue
             current = float(values[i])
-            states.append(_classify(current, float(means[i]), values[: i + 1], means[:i]))
+            states.append(_classify(current, float(means[i]), values[:i], means[:i]))
         return states
+
+    @staticmethod
+    def size_adjusted(
+        rows: list[tuple[datetime, float, int]],
+    ) -> list[tuple[datetime, float]]:
+        """(merged_at, CDI − (a + b·log(1 + lines changed))) for each (merged_at, CDI, lines)
+        row, oldest first. a and b are fitted by least squares on the reference merges, the
+        oldest 200 (or all while fewer exist), as the CDI parameters are (D-111's size control;
+        pre-demo design §1)."""
+        if not rows:
+            return []
+        cdis = np.array([v for _, v, _ in rows], dtype=float)
+        size = np.log1p(np.array([n for _, _, n in rows], dtype=float))
+        ref = slice(0, REFERENCE_MERGES)
+        design = np.column_stack([np.ones(len(rows)), size])
+        coef = np.linalg.lstsq(design[ref], cdis[ref], rcond=None)[0]
+        residual = cdis - design @ coef
+        return [(t, float(r)) for (t, _, _), r in zip(rows, residual, strict=True)]
 
     @staticmethod
     def _window_means(times: list[datetime], values: np.ndarray, window: str) -> np.ndarray:

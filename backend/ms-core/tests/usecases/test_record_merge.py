@@ -60,6 +60,18 @@ def test_retrain_records_every_first_parent_unit(git_repo: GitRepo, tmp_path: Pa
     assert results.find_merge(shas[3]).deltas == cdi.CdiDeltas(0.0, 0.0, 0.0, 0.0)
 
 
+def test_lines_changed_recorded_for_analysed_files(git_repo: GitRepo, tmp_path: Path) -> None:
+    """Lines added + deleted in analysed files, the size the degradation check adjusts for
+    (pre-demo design §1)."""
+    shas = history_repo(git_repo)
+    results = _store(tmp_path)
+    retrain(git_repo, tmp_path, results)
+    lines = {m.sha: m.lines_changed for m in results.history()}
+    assert lines[shas[1]] == 2  # src/api/x.py: one line replaced
+    assert lines[shas[2]] == 0  # requirements.txt only (bot)
+    assert lines[shas[3]] == 0  # docs only
+
+
 def test_bot_merge_measured_on_analysed_files_only(git_repo: GitRepo, tmp_path: Path) -> None:
     """A bot rebuilding a generated bundle changes no analysed file, so its deltas are zero, as
     for a human merge (D-165 filter; whole-codebase review #5)."""

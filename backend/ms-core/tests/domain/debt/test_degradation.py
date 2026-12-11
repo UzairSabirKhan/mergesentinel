@@ -216,3 +216,38 @@ def test_unchanged_merge_sharing_a_timestamp_is_not_sudden() -> None:
     states = {m.sha: m.degradation_state for m in store.history()}
     assert states["spike"] == "sudden_degradation_event"
     assert states["docs"] not in (None, "sudden_degradation_event")
+
+
+def _young_history_with_outlier() -> list[tuple[datetime, float, int]]:
+    """40 measured merges of 10-50 lines whose CDI follows their size, then one huge merge far
+    above what its size predicts (8 noise widths)."""
+    rows = [(T0 + timedelta(days=i), 0.1 * math.log1p(10 + i) + (0.01 if i % 2 else -0.01), 10 + i)
+            for i in range(40)]  # fmt: skip
+    rows.append((T0 + timedelta(days=40), 0.1 * math.log1p(20_000) + 0.08, 20_000))
+    return rows
+
+
+def test_merge_is_never_inside_its_own_size_fit() -> None:
+    """With fewer than 200 measured merges the judged merge sat inside its own reference fit; a
+    huge merge then pulled the line onto itself and hid (pre-demo review #2). Each merge is now
+    judged with a fit on the measured merges before it (at most the oldest 200)."""
+    rows = _young_history_with_outlier()
+    calc = CdiCalculator()
+    hidden = calc.degradation_states(calc.size_adjusted(rows), "30d")[-1]
+    assert hidden != "sudden_degradation_event"  # the old way: the outlier fits itself
+    states, _ = calc.size_adjusted_history(rows, [], "30d")
+    assert states[-1] == "sudden_degradation_event"
+    assert states[:29] == [None] * 29
+
+
+def test_size_adjusted_history_matches_single_states_once_the_fit_is_fixed() -> None:
+    """From the 201st measured merge on, the fit is the oldest 200 for every merge, so the
+    history equals the plain functions applied to the adjusted values."""
+    rows = [(T0 + timedelta(hours=6 * i), 0.1 * math.log1p(5 + (i * 37) % 300)
+             + (0.02 if i % 3 else -0.01), 5 + (i * 37) % 300) for i in range(260)]  # fmt: skip
+    calc = CdiCalculator()
+    states, between = calc.size_adjusted_history(rows, [rows[-1][0] + timedelta(hours=1)], "30d")
+    adjusted = calc.size_adjusted(rows)
+    assert states[201:] == calc.degradation_states(adjusted, "30d")[201:]
+    assert between == [calc.degradation_state(adjusted, "30d", rows[-1][0] + timedelta(hours=1),
+                                              own_merge=False)]  # fmt: skip

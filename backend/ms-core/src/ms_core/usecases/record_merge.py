@@ -118,21 +118,14 @@ class HistoryRecorder:
         measured = {m.sha: m for m in history if m.deltas.measured_change}
         cdis = sorted(self._store.cdi_history(), key=lambda row: row[1])
         rows = [(sha, t, v) for sha, t, v in cdis if sha in measured]
-        adjusted = self._calculator.size_adjusted(
-            [(t, v, measured[sha].lines_changed) for sha, t, v in rows]
+        others = [(sha, t) for sha, t, _ in cdis if sha not in measured]
+        states, between = self._calculator.size_adjusted_history(
+            [(t, v, measured[sha].lines_changed) for sha, t, v in rows],
+            [t for _, t in others],  # no measured change: never a sudden event of its own
+            "30d",
         )
-        states = dict(zip(
-            (sha for sha, _, _ in rows),
-            self._calculator.degradation_states(adjusted, "30d"),
-            strict=True,
-        ))  # fmt: skip
-        stored = {m.sha: m.degradation_state for m in history}
-        for sha, merged_at, _ in cdis:
-            if sha in states:
-                state = states[sha]
-            else:  # no measured change: the window's state, never a sudden event of its own
-                state = self._calculator.degradation_state(
-                    adjusted, "30d", merged_at, own_merge=False
-                )
-            if stored.get(sha) != state:
-                self._store.set_degradation_state(sha, state)
+        new = dict(zip([sha for sha, _, _ in rows], states, strict=True))
+        new.update(zip([sha for sha, _ in others], between, strict=True))
+        for merge in history:
+            if merge.sha in new and merge.degradation_state != new[merge.sha]:
+                self._store.set_degradation_state(merge.sha, new[merge.sha])

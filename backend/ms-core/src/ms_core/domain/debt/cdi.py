@@ -9,6 +9,7 @@ fitting run (D-111, D-134), and every CDI says so.
 
 from __future__ import annotations
 
+import bisect
 import math
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
@@ -224,6 +225,55 @@ class CdiCalculator:
             current = float(values[i])
             states.append(_classify(current, float(means[i]), values[:i], means[:i]))
         return states
+
+    def size_adjusted_history(
+        self,
+        rows: list[tuple[datetime, float, int]],
+        between: list[datetime],
+        window: str,
+    ) -> tuple[list[str | None], list[str | None]]:
+        """States for every measured merge in ``rows`` ((merged_at, CDI, lines changed), oldest
+        first) and for each time in ``between`` (merges with no measured change), on the
+        size-adjusted CDI (pre-demo design §1).
+
+        A merge is never inside its own size fit (pre-demo review #2): merge i is judged with the
+        fit on the measured merges before it, at most the oldest 200, so from merge 201 on the
+        fit is the same for all. A time in ``between`` uses the measured merges up to it.
+        """
+        n = len(rows)
+        times = [t for t, _, _ in rows]
+        cdis = np.array([v for _, v, _ in rows], dtype=float)
+        design = np.column_stack([np.ones(n), np.log1p(np.array([k for *_, k in rows], float))])
+
+        def adjusted(reference: int, upto: int) -> tuple[np.ndarray, np.ndarray]:
+            coef = np.linalg.lstsq(design[:reference], cdis[:reference], rcond=None)[0]
+            values = cdis[:upto] - design[:upto] @ coef
+            return values, self._window_means(times[:upto], values, window)
+
+        fixed = adjusted(REFERENCE_MERGES, n) if n > REFERENCE_MERGES else None
+        states: list[str | None] = []
+        for i in range(n):
+            if i + 1 < MIN_HISTORY:
+                states.append(None)
+                continue
+            values, means = fixed if i >= REFERENCE_MERGES else adjusted(i, i + 1)  # type: ignore[misc]
+            states.append(_classify(float(values[i]), float(means[i]), values[:i], means[:i]))
+        others: list[str | None] = []
+        for t in between:
+            k = bisect.bisect_right(times, t)
+            if k < MIN_HISTORY:
+                others.append(None)
+                continue
+            if fixed is not None and k > REFERENCE_MERGES:
+                values, means = fixed[0][:k], fixed[1][:k]
+            else:
+                values, means = adjusted(min(k, REFERENCE_MERGES), k)
+            lo = window_start(times[:k], window, t)
+            if lo == k:
+                others.append("stable")
+                continue
+            others.append(_classify(None, float(values[lo:].mean()), values, means))
+        return states, others
 
     @staticmethod
     def size_adjusted(

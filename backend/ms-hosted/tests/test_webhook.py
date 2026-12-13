@@ -121,3 +121,31 @@ def test_secret_sealed_with_another_key_is_reported(hosted, caplog) -> None:
     response = hosted.deliver(pr_payload())
     assert response.status_code == 500 and "MS_FERNET_KEY" in response.json()["detail"]
     assert "MS_FERNET_KEY" in caplog.text
+
+
+def _merged(number: int = 3) -> dict:
+    payload = pr_payload("closed", number=number)
+    payload["pull_request"]["merged"] = True
+    return payload
+
+
+def test_merged_pr_queues_one_history_job(hosted) -> None:
+    """FR13.1-13.4 (option A, 2026-12-13): a merge queues TrainModel's history replay."""
+    from ms_hosted.db import MergeJob
+
+    hosted.deliver(pr_payload("opened"))
+    assert hosted.deliver(_merged()).json()["status"] == "merged"
+    assert hosted.deliver(_merged(number=4)).json()["status"] == "merged"  # coalesced (D-180)
+    with Session(hosted.engine) as s:
+        jobs = s.exec(select(MergeJob)).all()
+        assert [(j.repository_id, j.status) for j in jobs] == [(hosted.repo_id, "pending")]
+        assert s.exec(select(PullRequest)).one().state == "merged"
+
+
+def test_closed_without_merging_queues_nothing(hosted) -> None:
+    """FR13.9: closed, no merge recorded."""
+    from ms_hosted.db import MergeJob
+
+    hosted.deliver(pr_payload("opened"))
+    assert hosted.deliver(pr_payload("closed")).json()["status"] == "closed"
+    assert _count(hosted, MergeJob) == 0

@@ -94,13 +94,17 @@ recovered sooner.
       with the three violations of `expected-analyze.txt` and a *Full report* link.
 - [ ] Push another commit: the same comment is updated, not a second one.
 - [ ] Redeliver the same delivery from GitHub: answered `duplicate`, no new run.
-- [ ] Filters, sort and pages on Pull Requests; Ctrl+K finds the PR by title.
+- [ ] Merge the PR on GitHub: the delivery answers `merged`; within about 2 minutes the worker log
+      shows `Merges recorded: 1 new, N in history`, the degradation state and erosion per layer
+      pair (FR13.1–13.4). The PR's report does not change (FR13.10).
+- [ ] Filters, sort and pages on Pull Requests; Ctrl+K finds the PR by title or number.
 - [ ] Policy Validator: a valid draft passes; a draft with `deny api -> nowhere` fails with the line
       highlighted; Clear empties both; the repository is unchanged.
 - [ ] Switch to another organization (or none): the repository and PR are not visible.
 
 ## Known limits of this slice (recorded in the design note)
 
-One worker; custom rules run in the worker process (not sandboxed — only rules committed on the
+One worker; a merge re-runs the history replay (about 2 minutes on httpx, and it may retrain the
+model) instead of D-248's incremental recorder; custom rules run in the worker process (not sandboxed — only rules committed on the
 default branch run); the bundled baseline scores PRs; no re-analyse button, invitations, roles,
 audit records, AI summary or removal; lists are filtered in the API process (demo scale).

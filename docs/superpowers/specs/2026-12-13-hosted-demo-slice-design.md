@@ -74,3 +74,10 @@ live Clerk sign-in, real webhook delivery, Docker; a written end-to-end checklis
 - Another tenant's repository or PR answers 404, not 403.
 - FR15.9 assumed to mean "requests without a valid session are refused and sent to sign-in";
   not found verbatim in the project documents.
+- FR13.1–13.4 (decided by Uzair 2026-12-13, option A): a merged PR queues one MergeJob per
+  repository (later merges join a waiting job); the worker, after any waiting analyses, fetches
+  the default branch and re-runs TrainModel, whose replay records only unrecorded merges and
+  recomputes CDI, degradation and erosion. Costs a full replay per merge and may switch the
+  model. Replace with D-248's incremental RecordMerge.execute(tip) after the demo.
+- Custom-rule isolation (decided 2026-12-13): the report uses D-216/D-225's wording; the D-225
+  rule-runner container is built after the demo, together with the Compose deployment.

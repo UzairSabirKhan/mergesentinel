@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from ms_hosted.db import AnalysisRun, PrEvent, PullRequest, Repository, _now
+from ms_hosted.db import AnalysisRun, MergeJob, PrEvent, PullRequest, Repository, _now
 
 ANALYSED_ACTIONS = ("opened", "reopened", "synchronize")
 log = logging.getLogger("ms_hosted.webhooks")
@@ -62,8 +62,12 @@ async def github_webhook(repository_id: str, request: Request):  # noqa: ANN201
         except ValueError, KeyError, TypeError, AttributeError:
             raise HTTPException(400, "malformed pull_request payload") from None
         if action == "closed":
-            _close(session, repo.id, pr["number"])
-            return _accepted("closed")
+            merged = pr.get("merged") is True
+            _close(session, repo.id, number, "merged" if merged else "closed")
+            if not merged:
+                return _accepted("closed")  # FR13.9: no merge recorded
+            _queue_merge_job(session, repo.id)
+            return _accepted("merged")
         if action not in ANALYSED_ACTIONS:
             return _accepted("ignored")
         if base != repo.default_branch:  # FR12.1 business rule, D-166
@@ -139,13 +143,25 @@ def _upsert_pr(session: Session, repository_id: str, pr: dict) -> PullRequest:
     return record
 
 
-def _close(session: Session, repository_id: str, number: int) -> None:
+def _queue_merge_job(session: Session, repository_id: str) -> None:
+    """One pending job per repository: a merge arriving while one waits is recorded by it."""
+    waiting = session.exec(
+        select(MergeJob).where(
+            MergeJob.repository_id == repository_id, MergeJob.status == "pending"
+        )
+    ).first()
+    if waiting is None:
+        session.add(MergeJob(repository_id=repository_id))
+        session.commit()
+
+
+def _close(session: Session, repository_id: str, number: int, state: str) -> None:
     record = session.exec(
         select(PullRequest).where(
             PullRequest.repository_id == repository_id, PullRequest.number == number
         )
     ).first()
     if record is not None:
-        record.state = "closed"
+        record.state = state  # the report stays as it was (FR13.10)
         session.add(record)
         session.commit()

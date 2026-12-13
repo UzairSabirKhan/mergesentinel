@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 from ms_hosted.comment import render_comment, render_failed, report_body
 from ms_hosted.db import AnalysisRun, PullRequest, Report, Repository
 from ms_hosted.gitops import fetch_branch, fetch_pull_head
+from ms_hosted.history import claim_merge_job, record_merges
 from ms_hosted.settings import Settings
 from ms_hosted.storage import repository_store
 
@@ -155,8 +156,11 @@ def step(*, settings: Settings, engine, clerk, github) -> str | None:  # noqa: A
     """One claim and analysis. Errors outside process() are logged and the loop goes on; an
     interrupt hands the run back and stops."""
     run_id = claim_next(engine, settings.lease_seconds)
-    if run_id is None:
-        return None
+    if run_id is None:  # analyses first; merges are recorded when no PR is waiting
+        job_id = claim_merge_job(engine, settings.lease_seconds)
+        if job_id is None:
+            return None
+        return record_merges(job_id, settings=settings, engine=engine, clerk=clerk, github=github)
     try:
         status = process(run_id, settings=settings, engine=engine, clerk=clerk, github=github)
     except Exception:  # noqa: BLE001 - keep serving; the lease lets the run be claimed again

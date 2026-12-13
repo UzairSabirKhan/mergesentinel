@@ -251,3 +251,64 @@ def test_comment_stays_under_githubs_limit_worst_first() -> None:
     assert len("\n".join(rows)) <= MAX_COMMENT - 2000
     assert "critical" in rows[2].lower() and "worst.py" in rows[2]
     assert rows[-1].startswith("…and ") and rows[-1].endswith(" more")
+
+
+def _merge_job(world) -> str:
+    from ms_hosted.db import MergeJob
+
+    with Session(world.engine) as s:
+        repo_id = s.get(PullRequest, world.pr_id).repository_id
+        job = MergeJob(repository_id=repo_id)
+        s.add(job)
+        s.commit()
+        return job.id
+
+
+def test_merge_job_records_the_new_merge(world, caplog) -> None:
+    """FR13.1-13.4: the merged commit is fetched and recorded with its CDI, and degradation and
+    erosion are recomputed; the summary is the CLI's own wording."""
+    import logging
+
+    from ms_hosted.db import MergeJob
+    from ms_hosted.storage import repository_store
+    from tests.gitrepo import commit
+
+    commit(
+        world.source,
+        {"src/data/z.py": "def z():\n    return 3\n"},
+        "Add z",
+        "2024-01-05T00:00:00+00:00",
+    )
+    job_id = _merge_job(world)
+    caplog.set_level(logging.INFO, logger="ms_hosted")
+    assert (
+        worker.step(
+            settings=world.settings,
+            engine=world.engine,
+            clerk=FakeClerk(),
+            github=lambda t: world.gh,
+        )
+        == "recorded"
+    )
+    with Session(world.engine) as s:
+        job = s.get(MergeJob, job_id)
+        repo_id = s.get(PullRequest, world.pr_id).repository_id
+    assert (job.status, job.merges_recorded) == ("done", 1)
+    results, _ = repository_store(world.settings, repo_id)
+    assert len(results.history()) == 4
+    assert "Merges recorded: 1 new, 4 in history" in caplog.text
+    assert "Degradation (30 days)" in caplog.text and "Erosion (30 days)" in caplog.text
+
+
+def test_analyses_go_before_merge_jobs(world) -> None:
+    _merge_job(world)
+    world.new_run()
+    assert (
+        worker.step(
+            settings=world.settings,
+            engine=world.engine,
+            clerk=FakeClerk(),
+            github=lambda t: world.gh,
+        )
+        == "analyzed"
+    )

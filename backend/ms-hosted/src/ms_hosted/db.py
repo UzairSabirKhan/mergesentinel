@@ -81,6 +81,22 @@ class AnalysisRun(SQLModel, table=True):
     finished_at: datetime | None = None
 
 
+class MergeJob(SQLModel, table=True):
+    """Records merges since the last recorded one by re-running TrainModel's replay (FR13.1-13.4,
+    option A). One pending job per repository at a time; later merges join it (D-180)."""
+
+    __tablename__ = "merge_jobs"
+    id: str = Field(default_factory=_id, primary_key=True)
+    repository_id: str = Field(foreign_key="repositories.id", index=True)
+    status: str = Field(default="pending", index=True)  # pending|running|done|failed
+    lease_until: datetime | None = None
+    attempts: int = 0
+    merges_recorded: int = 0
+    failure_reason: str | None = None
+    created_at: datetime = Field(default_factory=_now)
+    finished_at: datetime | None = None
+
+
 class Report(SQLModel, table=True):
     __tablename__ = "reports"
     id: str = Field(default_factory=_id, primary_key=True)

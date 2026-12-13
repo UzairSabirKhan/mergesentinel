@@ -1,0 +1,21 @@
+Base: origin/master (merge base c905373)  Model: baseline, 4 days old
+Risk: 0.01 (Low)
+  lines_added = 1       -2.79
+  change_impact = 0.6   -0.49
+  delta_complexity = 0  -0.48
+Change Impact Score: 0.60
+New violations: 3
+  HIGH      httpx/_transports/default.py:38  deny:transports->client
+      httpx/_transports/default.py -> httpx/_client.py
+      'httpx/_transports/default.py' (transports) imports 'httpx/_client.py' (client); denied by 'deny transports -> client'
+      fix: remove the import or move the code out of layer client
+  MEDIUM    httpx/_transports/default.py  builtin:coupling
+      'httpx/_transports/default.py' has fan-out 8, above the limit of 7
+      fix: split the file or reduce its dependencies
+  MEDIUM    httpx/_transports/default.py  custom:TRANSPORT_IMPORT_ALLOWLIST
+      transport imports httpx/_client.py, which is outside its allow-list
+CDI delta: +0.21 (Limited Debt Mode, provisional)
+PR Quality Category: Low
+Custom rules:
+  TRANSPORT_IMPORT_ALLOWLIST (rules/transport_imports.py): completed
+Exit status: 1 (new violations found)

@@ -1,0 +1,10 @@
+policies:
+  - policies/architecture.apl
+custom_rules:
+  - rules/transport_imports.py
+rules:
+  default_deny_severity: high
+  custom_rule_timeout_seconds: 10
+  # Demo limit: set at httpx/_transports/default.py's current fan-out (7). Files already above it
+  # (__init__, _client, _models) are not reported, because only newly exceeded limits are.
+  excessive_coupling: { max_fan_in: 20, max_fan_out: 7 }

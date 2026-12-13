@@ -1,0 +1,9 @@
+Retrained on origin/master (c905373): 1424 integration commits
+Model in use: baseline
+  baseline kept: 98 training / 8 validation positives (minimum 30 / 10)
+Labelled positives: 106 (minimum 30 training / 10 validation)
+Calibration: calibrated (bundled baseline)
+Model age: 4 days
+Merges recorded: 1424 new, 1424 in history
+Degradation (30 days to 2026-12-13): Stable
+Erosion (30 days): no eroding layer pairs

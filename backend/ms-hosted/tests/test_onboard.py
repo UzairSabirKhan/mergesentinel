@@ -111,3 +111,28 @@ def test_clone_failure_leaves_nothing(tmp_path: Path) -> None:
     with Session(engine) as s:
         assert s.exec(select(Repository)).all() == []
     assert not any((settings.data_dir).glob("*/clone.git"))
+
+
+def test_clone_path_is_stored_absolute(tmp_path: Path, monkeypatch) -> None:
+    """Review M4: a relative MS_DATA_DIR must not break a worker started elsewhere."""
+    source, _ = source_repo(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    settings, engine, box = _setup(tmp_path)
+    settings = Settings(
+        database_url=settings.database_url,
+        data_dir=Path("rel-data"),
+        public_url="https://demo.example",
+    )
+    onboard(
+        "demo/httpx",
+        "user_1",
+        "org_1",
+        settings=settings,
+        engine=engine,
+        box=box,
+        clerk=FakeClerk(),
+        github=lambda t: FakeGitHub(),
+        clone_url=str(source),
+    )
+    with Session(engine) as s:
+        assert Path(s.exec(select(Repository)).one().clone_path).is_absolute()

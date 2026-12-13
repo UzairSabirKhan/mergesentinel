@@ -139,11 +139,35 @@ def process(run_id: str, *, settings: Settings, engine, clerk, github) -> str:  
             return _finish(s, run, "failed", reason)
 
 
+def _release(engine, run_id: str) -> None:  # noqa: ANN001
+    """Hand a claimed run back (the worker is stopping), so it does not wait out its lease."""
+    with Session(engine) as s:
+        run = s.get(AnalysisRun, run_id)
+        if run is not None and run.status == "analyzing":
+            run.status, run.lease_until, run.attempts = "pending", None, max(0, run.attempts - 1)
+            s.add(run)
+            s.commit()
+
+
+def step(*, settings: Settings, engine, clerk, github) -> str | None:  # noqa: ANN001
+    """One claim and analysis. Errors outside process() are logged and the loop goes on; an
+    interrupt hands the run back and stops."""
+    run_id = claim_next(engine, settings.lease_seconds)
+    if run_id is None:
+        return None
+    try:
+        status = process(run_id, settings=settings, engine=engine, clerk=clerk, github=github)
+    except Exception:  # noqa: BLE001 - keep serving; the lease lets the run be claimed again
+        log.exception("run %s: worker error", run_id)
+        return "error"
+    except BaseException:
+        _release(engine, run_id)
+        raise
+    log.info("run %s: %s", run_id, status)
+    return status
+
+
 def run_forever(*, settings: Settings, engine, clerk, github, poll_seconds: float = 2.0) -> None:  # noqa: ANN001
     while True:
-        run_id = claim_next(engine, settings.lease_seconds)
-        if run_id is None:
+        if step(settings=settings, engine=engine, clerk=clerk, github=github) is None:
             time.sleep(poll_seconds)
-            continue
-        status = process(run_id, settings=settings, engine=engine, clerk=clerk, github=github)
-        log.info("run %s: %s", run_id, status)

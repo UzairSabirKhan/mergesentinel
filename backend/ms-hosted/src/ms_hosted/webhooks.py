@@ -8,7 +8,9 @@ before analysis (FR12.3). The worker does the analysis.
 import hashlib
 import hmac
 import json
+import logging
 
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -16,12 +18,18 @@ from sqlmodel import Session, select
 from ms_hosted.db import AnalysisRun, PrEvent, PullRequest, Repository, _now
 
 ANALYSED_ACTIONS = ("opened", "reopened", "synchronize")
+log = logging.getLogger("ms_hosted.webhooks")
 router = APIRouter()
 
 
-def valid_signature(secret: str, body: bytes, header: str) -> bool:
-    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+def valid_signature(secret: str, body: bytes, header: bytes) -> bool:
+    """Constant-time; compared as bytes so a non-ASCII header is a mismatch, not an error."""
+    expected = b"sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest().encode()
     return bool(header) and hmac.compare_digest(expected, header)
+
+
+def _header(request: Request, name: bytes) -> bytes:
+    return next((v for k, v in request.headers.raw if k.lower() == name), b"")
 
 
 @router.post("/webhooks/github/{repository_id}")
@@ -32,23 +40,33 @@ async def github_webhook(repository_id: str, request: Request):  # noqa: ANN201
         repo = session.get(Repository, repository_id)
         if repo is None or repo.status != "active":
             raise HTTPException(404, "unknown repository")
-        secret = state.box.open(repo.webhook_secret)
-        if not valid_signature(secret, body, request.headers.get("X-Hub-Signature-256", "")):
+        try:
+            secret = state.box.open(repo.webhook_secret)
+        except InvalidToken:
+            message = "webhook secret cannot be decrypted: MS_FERNET_KEY differs from onboarding"
+            log.error("%s (repository %s)", message, repository_id)
+            raise HTTPException(500, message) from None
+        if not valid_signature(secret, body, _header(request, b"x-hub-signature-256")):
             raise HTTPException(401, "invalid signature")  # FR12.5: nothing recorded
         event = request.headers.get("X-GitHub-Event", "")
         if event == "ping":
             return {"status": "ok"}
         if event != "pull_request":
             return _accepted("ignored")
-        payload = json.loads(body)
-        pr = payload["pull_request"]
-        action = payload.get("action", "")
+        try:
+            payload = json.loads(body)
+            pr = payload["pull_request"]
+            action = payload.get("action", "")
+            number, head, base = pr["number"], pr["head"]["sha"], pr["base"]["ref"]
+            _required = (pr["id"], pr["head"]["ref"])  # read below; fail here, not later
+        except ValueError, KeyError, TypeError, AttributeError:
+            raise HTTPException(400, "malformed pull_request payload") from None
         if action == "closed":
             _close(session, repo.id, pr["number"])
             return _accepted("closed")
         if action not in ANALYSED_ACTIONS:
             return _accepted("ignored")
-        if pr["base"]["ref"] != repo.default_branch:  # FR12.1 business rule, D-166
+        if base != repo.default_branch:  # FR12.1 business rule, D-166
             return _accepted("ignored")
         session.add(
             PrEvent(
@@ -64,7 +82,10 @@ async def github_webhook(repository_id: str, request: Request):  # noqa: ANN201
             session.flush()
         except IntegrityError:  # FR12.4: already recorded
             session.rollback()
-            return _accepted("duplicate")
+            if not _moved(session, repo.id, number, head):
+                return _accepted("duplicate")
+            # Same (PR, head, event, action) as an earlier delivery, but the PR has moved
+            # since: a push back to an earlier head, which must be analysed (review I2).
         record = _upsert_pr(session, repo.id, pr)
         run = AnalysisRun(pull_request_id=record.id, head_sha=record.head_sha)
         session.add(run)
@@ -76,6 +97,15 @@ def _accepted(status: str, run_id: str | None = None):  # noqa: ANN202
     from fastapi.responses import JSONResponse
 
     return JSONResponse({"status": status, "run_id": run_id}, status_code=202)
+
+
+def _moved(session: Session, repository_id: str, number: int, head: str) -> bool:
+    record = session.exec(
+        select(PullRequest).where(
+            PullRequest.repository_id == repository_id, PullRequest.number == number
+        )  # fmt: skip
+    ).first()
+    return record is not None and record.head_sha != head
 
 
 def _upsert_pr(session: Session, repository_id: str, pr: dict) -> PullRequest:

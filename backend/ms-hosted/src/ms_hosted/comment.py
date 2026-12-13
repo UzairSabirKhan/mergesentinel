@@ -4,6 +4,8 @@ Paths, rule names and messages come from the analysed pull request, so table cel
 and wrapped in code spans: a '|' cannot break the table and an '@name' cannot notify anyone.
 """
 
+import re
+
 from ms_core.usecases.analyze_change import GovernanceReport
 
 NOT_BLOCKING = "MergeSentinel reports findings only. It does not block or approve merges."
@@ -11,7 +13,9 @@ SUMMARY_OFF = "**Summary:** not available (the AI summary is not part of this re
 
 
 def cell(text: str) -> str:
-    return "`" + str(text).replace("`", "'").replace("|", "\\|").replace("\n", " ") + "`"
+    """A code span: control characters (a lone CR ends a line in CommonMark) become '?'."""
+    safe = re.sub(r"[\x00-\x1f\x7f]", "?", str(text))
+    return "`" + safe.replace("`", "'").replace("|", "\\|") + "`"
 
 
 def _number(value: float) -> str:
@@ -54,8 +58,8 @@ def render_comment(report: GovernanceReport, number: int, report_url: str) -> st
 def render_failed(number: int, report_url: str) -> str:
     return "\n".join([
         f"## MergeSentinel report — PR #{number}", "",
-        "**Analysis failed.** The error is recorded; a repository admin can retry while the PR "
-        "is open.", "", f"[Pull request status]({report_url})", "", NOT_BLOCKING,
+        "**Analysis failed.** The error is recorded. Push a new commit to the pull request to "
+        "analyse it again.", "", f"[Pull request status]({report_url})", "", NOT_BLOCKING,
     ])  # fmt: skip
 
 

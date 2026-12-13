@@ -103,3 +103,20 @@ def test_get_repo() -> None:
         return httpx.Response(200, json={"full_name": "encode/httpx", "default_branch": "master"})
 
     assert github(handler).get_repo("encode/httpx")["default_branch"] == "master"
+
+
+def test_clerk_falls_back_to_the_bare_provider_name() -> None:
+    paths = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path.endswith("/oauth_github"):
+            return httpx.Response(422, json={"errors": [{"code": "unsupported_provider"}]})
+        return httpx.Response(200, json=[{"token": "gho_bare"}])
+
+    clerk = ClerkClient("sk", transport=httpx.MockTransport(handler))
+    assert clerk.github_token("u") == "gho_bare"
+    assert paths == [
+        "/v1/users/u/oauth_access_tokens/oauth_github",
+        "/v1/users/u/oauth_access_tokens/github",
+    ]

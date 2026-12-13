@@ -8,7 +8,7 @@ from ms_hosted.settings import Settings
 
 
 def repository_dir(settings: Settings, repository_id: str) -> Path:
-    return Path(settings.data_dir) / repository_id
+    return Path(settings.data_dir).resolve() / repository_id
 
 
 def clone_dir(settings: Settings, repository_id: str) -> Path:

@@ -19,7 +19,12 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     cache: "no-store",
     headers: { ...init.headers, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
   });
-  if (response.status === 401) redirect("/sign-in");
+  if (response.status === 401) {
+    // A signed-in user whose token the API refuses would loop through sign-in; show why instead
+    // (usual causes: CLERK_JWT_KEY not set for the API, dashboard origin not in DASHBOARD_ORIGINS).
+    const detail = await response.json().catch(() => ({}));
+    throw new ApiError(401, `The API refused this session (${detail.detail ?? "unauthorized"}). Check CLERK_JWT_KEY and DASHBOARD_ORIGINS on the API.`);
+  }
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
     throw new ApiError(response.status, typeof detail.detail === "string" ? detail.detail : response.statusText);

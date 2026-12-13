@@ -36,4 +36,5 @@ class Settings:
             clerk_jwt_key=env.get("CLERK_JWT_KEY", "").replace("\\n", "\n"),
             clerk_authorized_parties=_list(env.get("CLERK_AUTHORIZED_PARTIES", ",".join(origins))),
             github_api_url=env.get("GITHUB_API_URL", cls.github_api_url).rstrip("/"),
+            lease_seconds=int(env.get("MS_LEASE_SECONDS", cls.lease_seconds)),
         )

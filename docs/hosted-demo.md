@@ -28,14 +28,22 @@ Clerk sign-in, real webhook delivery from GitHub, the tunnel. The checklist at t
 
 ## 2. Environment
 
-API and worker (a shell, or a git-ignored `.env` you source — never commit it):
+Generate the Fernet key **once** and paste the literal value below: every process (onboard,
+serve, worker) must use the same key, or the webhook secrets cannot be decrypted and every
+delivery answers 500 with "MS_FERNET_KEY differs from onboarding".
+
+```bash
+.venv/bin/ms-hosted new-key        # copy the printed value into MS_FERNET_KEY below
+```
+
+API and worker (a git-ignored `.env` you source in each terminal — never commit it):
 
 ```bash
 export DATABASE_URL=sqlite:///./ms-hosted.db      # or postgresql+psycopg://... (driver not bundled)
-export MS_DATA_DIR=./ms-hosted-data                # clones and per-repository history
-export MS_FERNET_KEY=$(.venv/bin/ms-hosted new-key)  # keep it: it decrypts the webhook secrets
+export MS_DATA_DIR=$PWD/ms-hosted-data            # clones and history (stored as absolute paths)
+export MS_FERNET_KEY=<the value printed once>   # same in every terminal
 export PUBLIC_URL=https://<your-tunnel-host>       # where GitHub reaches /webhooks/github/...
-export DASHBOARD_ORIGINS=http://localhost:3000     # CORS and the token's azp check
+export DASHBOARD_ORIGINS=http://localhost:3000     # the azp check: open the dashboard at exactly this origin, not 127.0.0.1
 export CLERK_SECRET_KEY=sk_test_...
 export CLERK_JWT_KEY="$(cat clerk-public.pem)"     # or the PEM with \n escapes
 ```
@@ -70,6 +78,11 @@ onboarding: the webhook is registered with that URL.
 4. Open a PR against `master` with `demo/httpx/demo-change.patch` applied
    (`git apply demo/httpx/demo-change.patch`). Expected findings: see
    `demo/httpx/expected-analyze.txt` (the CLI and the worker use the same core).
+
+If the dashboard shows "The API refused this session", the API's `CLERK_JWT_KEY` is missing or
+wrong, or the browser origin is not in `DASHBOARD_ORIGINS`. Stopping the worker with Ctrl+C
+hands its current run back; set `MS_LEASE_SECONDS` lower than 600 if a killed worker should be
+recovered sooner.
 
 ## 5. End-to-end checklist
 

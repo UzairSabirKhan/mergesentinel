@@ -1,9 +1,12 @@
 """Webhook receiver (FR12.1–FR12.5; Table 2.13 E1–E3; D-030, D-166, D-269)."""
 
+import hashlib
+import hmac
+
 from sqlmodel import Session, select
 
-from ms_hosted.db import AnalysisRun, PrEvent, PullRequest
-from tests.conftest import pr_payload
+from ms_hosted.db import AnalysisRun, PrEvent, PullRequest, Repository
+from tests.conftest import SECRET, pr_payload
 
 
 def _count(hosted, table) -> int:
@@ -71,3 +74,50 @@ def test_closed_marks_pr_closed_without_a_run(hosted) -> None:
     with Session(hosted.engine) as s:
         assert s.exec(select(PullRequest)).one().state == "closed"
         assert len(s.exec(select(AnalysisRun)).all()) == 1
+
+
+def test_push_back_to_an_earlier_head_is_analysed_again(hosted) -> None:
+    """Review I2: opened A, sync B, sync A, sync B - the last is a real push, not a redelivery."""
+    a, b = "a" * 40, "b" * 40
+    for action, head in [("opened", a), ("synchronize", b), ("synchronize", a)]:
+        assert hosted.deliver(pr_payload(action, head=head)).status_code == 202
+    response = hosted.deliver(pr_payload("synchronize", head=b))
+    assert response.json()["status"] == "pending"
+    with Session(hosted.engine) as s:
+        assert s.exec(select(PullRequest)).one().head_sha == b
+        assert len(s.exec(select(AnalysisRun)).all()) == 4
+
+
+def test_redelivery_of_the_current_head_stays_a_duplicate(hosted) -> None:
+    hosted.deliver(pr_payload("opened"))
+    assert hosted.deliver(pr_payload("opened")).json()["status"] == "duplicate"
+    assert _count(hosted, AnalysisRun) == 1
+
+
+def test_malformed_payload_with_valid_signature_is_400(hosted) -> None:
+    body = b"{not json"
+    sig = "sha256=" + hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+    headers = {"X-GitHub-Event": "pull_request", "X-Hub-Signature-256": sig}
+    url = f"/webhooks/github/{hosted.repo_id}"
+    assert hosted.client.post(url, content=body, headers=headers).status_code == 400
+    assert hosted.deliver({"action": "opened"}).status_code == 400  # no pull_request
+    assert _count(hosted, PrEvent) == 0
+
+
+def test_non_ascii_signature_header_is_401_not_500(hosted) -> None:
+    url = f"/webhooks/github/{hosted.repo_id}"
+    headers = [(b"X-GitHub-Event", b"pull_request"), (b"X-Hub-Signature-256", b"sha256=\xff\xfe")]
+    assert hosted.client.post(url, content=b"{}", headers=headers).status_code == 401
+
+
+def test_secret_sealed_with_another_key_is_reported(hosted, caplog) -> None:
+    from ms_hosted.secrets import SecretBox
+
+    with Session(hosted.engine) as s:
+        repo = s.get(Repository, hosted.repo_id)
+        repo.webhook_secret = SecretBox(SecretBox.new_key()).seal(SECRET)
+        s.add(repo)
+        s.commit()
+    response = hosted.deliver(pr_payload())
+    assert response.status_code == 500 and "MS_FERNET_KEY" in response.json()["detail"]
+    assert "MS_FERNET_KEY" in caplog.text

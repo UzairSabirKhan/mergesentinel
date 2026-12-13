@@ -192,3 +192,45 @@ def test_run_that_keeps_losing_its_lease_fails(world) -> None:
     assert worker.claim_next(world.engine, 1, now + timedelta(seconds=100)) is None
     run = _run(world, run_id)
     assert run.status == "failed" and run.failure_reason == "worker stopped repeatedly"
+
+
+def test_control_characters_cannot_leave_the_code_span() -> None:
+    """Review I1: a lone CR ends a line in CommonMark."""
+    from ms_hosted.comment import cell
+
+    out = cell("src/z\r@octocat ![x](https://e.example).py\x00\x1b")
+    assert "\r" not in out and "\x00" not in out and "\x1b" not in out
+    assert out.startswith("`") and out.endswith("`") and out.count("`") == 2
+
+
+def test_failure_notice_does_not_promise_a_retry_button() -> None:
+    from ms_hosted.comment import render_failed
+
+    text = render_failed(3, "https://d/pulls/x")
+    assert "retry" not in text.lower() and "push a new commit" in text.lower()
+
+
+def test_worker_step_survives_errors_and_releases_on_interrupt(world, monkeypatch) -> None:
+    run_id = world.new_run()
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(worker, "process", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        worker.step(settings=world.settings, engine=world.engine, clerk=None, github=None)
+    run = _run(world, run_id)
+    assert (run.status, run.lease_until) == ("pending", None)  # Ctrl+C does not strand the PR
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr(worker, "process", broken)
+    assert worker.step(settings=world.settings, engine=world.engine, clerk=None, github=None) == (
+        "error"
+    )
+
+
+def test_lease_seconds_from_environment(monkeypatch) -> None:
+    monkeypatch.setenv("MS_LEASE_SECONDS", "90")
+    assert Settings.from_env().lease_seconds == 90

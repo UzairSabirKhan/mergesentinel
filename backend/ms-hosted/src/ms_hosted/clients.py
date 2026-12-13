@@ -87,7 +87,11 @@ class ClerkClient:
 
     def github_token(self, user_id: str) -> str:
         """The user's GitHub OAuth token, through Clerk's custom GitHub credentials (D-135)."""
-        response = self._http.get(f"/users/{user_id}/oauth_access_tokens/oauth_github")
+        # Clerk's docs show both 'oauth_github' (Backend API) and 'github' (SDK); try both.
+        for provider in ("oauth_github", "github"):
+            response = self._http.get(f"/users/{user_id}/oauth_access_tokens/{provider}")
+            if response.status_code not in (400, 404, 422):
+                break
         if response.status_code >= 400:
             raise ClerkError(f"Clerk {response.status_code}: {response.text[:200]}")
         body = response.json()

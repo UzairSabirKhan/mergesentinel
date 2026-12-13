@@ -31,6 +31,17 @@ export function Risk({ probability, band }: { probability: number | null; band: 
   );
 }
 
+// PR Quality Category: High quality is good news, so it must not reuse the risk colours.
+const qualityTone: Record<string, string> = { high: tone.low, medium: tone.medium, low: tone.high };
+
+export function QualityPill({ value }: { value: string }) {
+  return (
+    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset ${qualityTone[value] ?? tone.pending}`}>
+      {label(value)} quality
+    </span>
+  );
+}
+
 export function StatusPill({ status }: { status: Status }) {
   return <Pill value={status} />;
 }

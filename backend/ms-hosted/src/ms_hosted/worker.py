@@ -99,6 +99,8 @@ def process(run_id: str, *, settings: Settings, engine, clerk, github) -> str:  
             if fetch_pull_head(clone, pr.number, token) != run.head_sha:
                 return _finish(s, run, "superseded")  # GitHub has a newer head (D-117)
             results, models = repository_store(settings, repo.id)
+            # shortcut: custom rules run in this process's child, as the same OS user (not D-225's
+            # rule-runner container); single-tenant demo only, build D-225 before onboarding others.
             context = AnalysisContext(
                 GitCliAdapter(clone),
                 models=models,
@@ -167,6 +169,8 @@ def step(*, settings: Settings, engine, clerk, github) -> str | None:  # noqa: A
     return status
 
 
+# shortcut: one worker process; claims are race-safe but _finish does not check lease ownership
+# and there is no per-repository fetch lock (D-217); add both before running two workers.
 def run_forever(*, settings: Settings, engine, clerk, github, poll_seconds: float = 2.0) -> None:  # noqa: ANN001
     while True:
         if step(settings=settings, engine=engine, clerk=clerk, github=github) is None:

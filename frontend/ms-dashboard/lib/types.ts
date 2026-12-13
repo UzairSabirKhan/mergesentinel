@@ -1,4 +1,5 @@
-export type Band = "low" | "medium" | "high";
+export type Band = "low" | "medium" | "high" | "critical";
+export type Quality = "low" | "medium" | "high";
 export type Status = "pending" | "analyzed" | "failed";
 
 export interface Repository {
@@ -24,7 +25,7 @@ export interface PullItem {
   risk_probability: number | null;
   risk_band: Band | null;
   violations: number;
-  quality_category: Band | null;
+  quality_category: Quality | null;
   status: Status;
 }
 
@@ -59,7 +60,7 @@ export interface ReportBody {
   violations: Violation[];
   cdi?: { value: number; mode: string; provisional: boolean; components: Record<string, number> } | null;
   cdi_unavailable?: string | null;
-  quality_category?: Band;
+  quality_category?: Quality;
   config_issues?: string[];
   policy_files_changed?: boolean;
   changed_policy_issues?: string[];

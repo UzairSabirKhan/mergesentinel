@@ -280,3 +280,15 @@ def test_policy_validation_writes_nothing(api, tmp_path) -> None:
 
 def test_policy_validation_rejects_oversized_drafts(api) -> None:
     assert _validate(api, "#" * 300_000).status_code == 413
+
+
+def test_critical_band_is_a_filter_value(api) -> None:
+    """D-048/D-189: four bands; the core emits 'critical' at >= 0.85."""
+    assert _numbers(api, band="critical") == []
+
+
+def test_search_finds_pull_requests_by_number(api) -> None:
+    """FR2.3: by number or title."""
+    for q in ("2", "#2"):
+        body = api.get("/api/search", params={"q": q}, headers=auth()).json()
+        assert [p["number"] for p in body["pull_requests"]] == [2], q

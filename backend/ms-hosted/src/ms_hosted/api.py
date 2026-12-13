@@ -97,7 +97,7 @@ def pulls(
     who: Who,
     s: Db,
     q: str = Query("", max_length=200),
-    band: Literal["low", "medium", "high"] | None = None,
+    band: Literal["low", "medium", "high", "critical"] | None = None,
     status: Literal["pending", "analyzed", "failed"] | None = None,
     quality: Literal["low", "medium", "high"] | None = None,
     sort: Literal["newest", "risk"] = "newest",
@@ -105,6 +105,8 @@ def pulls(
     page_size: int = Query(20, ge=1, le=100),
 ) -> dict:
     repo = _repo(s, who, repository_id)
+    # shortcut: filters, sort and pages run in Python over all of a repository's PRs; move them
+    # into SQL (D-266 report columns) before a repository has thousands of PRs.
     prs = s.exec(select(PullRequest).where(PullRequest.repository_id == repo.id)).all()
     runs, reports = _latest(s, [p.id for p in prs])
     items = [_item(p, runs.get(p.id), reports.get(p.id)) for p in prs]
@@ -150,7 +152,15 @@ def search(who: Who, s: Db, q: str = Query(..., min_length=1, max_length=200)) -
     repos = s.exec(select(Repository).where(Repository.tenant_id == who.tenant_id)).all()
     by_id = {r.id: r for r in repos}
     prs = s.exec(select(PullRequest).where(PullRequest.repository_id.in_(list(by_id)))).all()
-    found = sorted((p for p in prs if needle in p.title.lower()), key=lambda p: -p.number)[:10]
+    number = needle.removeprefix("#")
+    found = sorted(
+        (
+            p
+            for p in prs
+            if needle in p.title.lower() or (number.isdigit() and p.number == int(number))
+        ),
+        key=lambda p: -p.number,
+    )[:10]  # FR2.3: by number or title
     return {
         "repositories": [{"id": r.id, "full_name": r.full_name} for r in repos
                          if needle in r.full_name.lower()][:10],

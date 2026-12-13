@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Risk, StatusPill, Pill } from "@/components/badges";
+import { QualityPill, Risk, StatusPill } from "@/components/badges";
 import { api } from "@/lib/api";
 import { selectedRepository } from "@/lib/repo";
 import type { PullPage } from "@/lib/types";
@@ -41,7 +41,7 @@ export default async function PullsPage({ searchParams }: { searchParams: Search
         <input type="hidden" name="repo" value={repo.id} />
         <input name="q" defaultValue={one(params.q)} placeholder="Title or author" aria-label="Filter by title or author" className={`${select} w-56`} />
         <select name="band" defaultValue={one(params.band)} aria-label="Risk band" className={select}>
-          <option value="">Any risk band</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+          <option value="">Any risk band</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option>
         </select>
         <select name="status" defaultValue={one(params.status)} aria-label="Analysis status" className={select}>
           <option value="">Any status</option><option value="pending">Pending</option><option value="analyzed">Analyzed</option><option value="failed">Failed</option>
@@ -78,7 +78,7 @@ export default async function PullsPage({ searchParams }: { searchParams: Search
               <td className="p-3">{p.author}</td>
               <td className="p-3"><Risk probability={p.risk_probability} band={p.risk_band} /></td>
               <td className="p-3">{p.status === "analyzed" ? p.violations : "—"}</td>
-              <td className="p-3">{p.quality_category ? <Pill value={p.quality_category} /> : "—"}</td>
+              <td className="p-3">{p.quality_category ? <QualityPill value={p.quality_category} /> : "—"}</td>
               <td className="p-3"><StatusPill status={p.status} /></td>
             </tr>
           ))}

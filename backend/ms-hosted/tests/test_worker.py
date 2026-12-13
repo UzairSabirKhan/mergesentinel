@@ -234,3 +234,20 @@ def test_worker_step_survives_errors_and_releases_on_interrupt(world, monkeypatc
 def test_lease_seconds_from_environment(monkeypatch) -> None:
     monkeypatch.setenv("MS_LEASE_SECONDS", "90")
     assert Settings.from_env().lease_seconds == 90
+
+
+def test_comment_stays_under_githubs_limit_worst_first() -> None:
+    """D-174: within 65,536 characters, violations by severity, then 'and N more'."""
+    from ms_core.domain.policy.violation import Violation
+
+    from ms_hosted.comment import MAX_COMMENT, violation_rows
+
+    many = [
+        Violation("deny:a->b", f"src/{'x' * 80}/{i}.py", "t", "low", i, "m", "f")
+        for i in range(2000)
+    ]
+    many.append(Violation("deny:a->b", "src/worst.py", "t", "critical", 1, "m", "f"))
+    rows = violation_rows(many, budget=MAX_COMMENT - 2000)
+    assert len("\n".join(rows)) <= MAX_COMMENT - 2000
+    assert "critical" in rows[2].lower() and "worst.py" in rows[2]
+    assert rows[-1].startswith("…and ") and rows[-1].endswith(" more")

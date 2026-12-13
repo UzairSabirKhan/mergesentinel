@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Pill, Risk, StatusPill } from "@/components/badges";
+import { Pill, QualityPill, Risk, StatusPill } from "@/components/badges";
 import { api, ApiError } from "@/lib/api";
 import type { PullDetail } from "@/lib/types";
 
@@ -31,7 +31,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         </p>
         <p className="mt-2 flex items-center gap-2 text-sm">
           <StatusPill status={data.status} />
-          {report?.quality_category && <>PR Quality Category <Pill value={report.quality_category} /></>}
+          {report?.quality_category && <QualityPill value={report.quality_category} />}
         </p>
       </header>
       {data.status === "failed" && (

@@ -8,6 +8,8 @@ import re
 
 from ms_core.usecases.analyze_change import GovernanceReport
 
+MAX_COMMENT = 65_536  # GitHub's comment body limit (D-174)
+_SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 NOT_BLOCKING = "MergeSentinel reports findings only. It does not block or approve merges."
 SUMMARY_OFF = "**Summary:** not available (the AI summary is not part of this release)"
 
@@ -20,6 +22,22 @@ def cell(text: str) -> str:
 
 def _number(value: float) -> str:
     return str(int(value)) if float(value).is_integer() else f"{value:.3g}"
+
+
+def violation_rows(violations: list, budget: int) -> list[str]:
+    """The violations table, worst severity first, cut to ``budget`` characters with
+    '…and N more' (D-174)."""
+    ordered = sorted(violations, key=lambda v: _SEVERITY_ORDER.get(v.severity, 4))
+    rows = ["| File | Rule | Severity |", "|---|---|---|"]
+    used = sum(len(r) + 1 for r in rows) + 40  # room for the "and N more" line
+    for shown, v in enumerate(ordered):
+        where = f"{v.source}:{v.line}" if v.line is not None else v.source
+        row = f"| {cell(where)} | {cell(v.rule_id)} | {v.severity.capitalize()} |"
+        if used + len(row) + 1 > budget:
+            return rows + [f"…and {len(ordered) - shown} more"]
+        rows.append(row)
+        used += len(row) + 1
+    return rows
 
 
 def render_comment(report: GovernanceReport, number: int, report_url: str) -> str:
@@ -36,11 +54,7 @@ def render_comment(report: GovernanceReport, number: int, report_url: str) -> st
         f"{impact.indirect} indirect, {impact.modules} modules affected"
     )
     lines += ["", f"**New violations ({len(report.new_violations)})**"]
-    if report.new_violations:
-        lines += ["| File | Rule | Severity |", "|---|---|---|"]
-        for v in report.new_violations:
-            where = f"{v.source}:{v.line}" if v.line is not None else v.source
-            lines.append(f"| {cell(where)} | {cell(v.rule_id)} | {v.severity.capitalize()} |")
+    tail_index = len(lines)
     lines.append("")
     if report.cdi is not None:
         lines.append(f"**CDI delta: {report.cdi.value:+.2f}** (Limited Debt Mode, provisional)")
@@ -52,6 +66,9 @@ def render_comment(report: GovernanceReport, number: int, report_url: str) -> st
     if report.policy_files_changed:
         lines.append("Policy files changed in this PR; the default branch's policies were applied.")
     lines += ["", SUMMARY_OFF, "", f"[Full report]({report_url})", "", NOT_BLOCKING]
+    if report.new_violations:
+        budget = MAX_COMMENT - len("\n".join(lines)) - 1
+        lines[tail_index:tail_index] = violation_rows(report.new_violations, budget)
     return "\n".join(lines)
 
 

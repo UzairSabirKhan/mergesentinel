@@ -152,5 +152,7 @@ def render(
         lines += ["Skipped (not UTF-8):"]
         lines += [f"  {path}" for path in report.skipped_files]
     reason = "new violations found" if code == EXIT_FINDINGS else "no new violations"
+    if any(o.result.status == "not_run" for o in report.custom_rule_results):
+        reason += "; custom rules not run"  # a skipped rule must not read as a clean pass
     lines.append(f"Exit status: {code} ({reason})")
     return "\n".join(lines)

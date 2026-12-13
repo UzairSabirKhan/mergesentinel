@@ -115,6 +115,8 @@ def test_analyze_runs_custom_rules_only_when_asked(work: Repo, capsys) -> None:
     assert "  FILES (rules/files.py): not run (pass --run-custom-rules to run it)" in out
     assert "rules/escape.py: failed (line 1: import of 'os' is not allowed" in out
     assert not list(Path.cwd().rglob("ran.txt"))
+    # a CI job reading only the last line must not mistake skipped rules for a clean pass
+    assert out.rstrip().endswith("Exit status: 0 (no new violations; custom rules not run)")
 
 
 def test_analyze_reports_timed_out_rule_and_continues(work: Repo, capsys) -> None:

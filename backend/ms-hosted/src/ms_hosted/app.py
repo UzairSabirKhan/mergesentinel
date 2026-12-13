@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from ms_hosted.api import router as api_router
 from ms_hosted.db import make_engine
 from ms_hosted.secrets import SecretBox
 from ms_hosted.settings import Settings
@@ -25,4 +26,5 @@ def create_app(
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(webhook_router)
+    app.include_router(api_router)
     return app

@@ -11,3 +11,7 @@ node_modules/
 .env.*
 !.env.example
 .superpowers/
+ms-hosted.db
+ms-hosted-data/
+node_modules/
+.next/

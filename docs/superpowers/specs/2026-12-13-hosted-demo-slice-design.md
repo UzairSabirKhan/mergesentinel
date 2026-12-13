@@ -58,3 +58,19 @@ deduplication, 202 + Pending, worker end to end on a local git repository (comme
 updated), stale run, failure comment, API auth (test RSA key, `azp`, organization scoping),
 filters/sort/pages, policy validation. Dashboard: `next build` and type check. Not testable here:
 live Clerk sign-in, real webhook delivery, Docker; a written end-to-end checklist covers them.
+
+## Implementation notes (2026-12-13, recorded during the build)
+- The admin's GitHub token reaches git through `GIT_CONFIG_*` environment variables: never on the
+  command line, never written to the clone's config; git errors are redacted before storage.
+- The worker treats a run whose lease ran out three times as Failed (no endless retry); any
+  analysis exception sets Failed and posts the notice (E9).
+- Comment cells built from PR content are code spans with `|` escaped, so paths cannot break the
+  table or mention users. Reviewer suggestions are omitted (deferred, as in the CLI); the summary
+  line says the AI summary is not part of this release.
+- The dashboard fetches the API from server components and server actions with the session token
+  from `auth().getToken()`; the browser never calls the API. To confirm live: that token carries
+  `azp` (the API refuses tokens without it).
+- Pull-request lists are filtered, sorted and paged in Python, not SQL (demo scale).
+- Another tenant's repository or PR answers 404, not 403.
+- FR15.9 assumed to mean "requests without a valid session are refused and sent to sign-in";
+  not found verbatim in the project documents.

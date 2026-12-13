@@ -9,3 +9,15 @@ jobs:
       - run: make venv
       - run: make lint
       - run: make test
+  dashboard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/ms-dashboard/package-lock.json
+      - run: make dashboard
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"

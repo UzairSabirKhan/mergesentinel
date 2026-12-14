@@ -102,6 +102,7 @@ def test_analyze_reports_closed_layer_violation() -> None:
     assert found[0].severity == "high"
 
 
+@pytest.mark.atc("ATC-17")
 def test_existing_edge_not_reported() -> None:
     edges = {("src/api/a.py", "src/data/d.py")}
     assert EVAL.violations(CLOSED, graph(edges), CONFIG) != set()
@@ -124,6 +125,7 @@ def test_unlayered_file_ignored() -> None:
     assert EVAL.violations(CLOSED, head, CONFIG) == set()
 
 
+@pytest.mark.atc("ATC-18")
 def test_deny_beats_allow() -> None:
     ps = policy(
         LAYERS, allows=(("api", "data"),), denies=(deny("api", "data", severity="critical"),)
@@ -194,6 +196,7 @@ def test_new_violations_sorted_by_severity_then_source() -> None:
 TRANS = policy(LAYERS, denies=(deny("api", "data", transitive=True),))
 
 
+@pytest.mark.atc("ATC-19")
 def test_transitive_deny_new_path_flagged() -> None:
     base = graph({("src/api/a.py", "src/services/s.py")}, extra=("src/data/d.py",))
     head = graph({("src/api/a.py", "src/services/s.py"), ("src/services/s.py", "src/data/d.py")})
@@ -234,6 +237,7 @@ def test_transitive_deny_direct_new_edge_flagged() -> None:
 # --- built-in rules (D-122) ----------------------------------------------------------------------
 
 
+@pytest.mark.atc("ATC-20")
 def test_builtin_cycle_only_when_component_cycle_is_new() -> None:
     no_policy = policy({})
     base = graph({("a/x.py", "b/y.py")})

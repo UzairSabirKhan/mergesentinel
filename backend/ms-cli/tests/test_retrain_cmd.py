@@ -18,6 +18,7 @@ def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
     return code, out, err
 
 
+@pytest.mark.atc("ATC-46")
 def test_retrain_prints_summary_and_exit0(work: Repo, capsys) -> None:
     code, out, _ = run(capsys)
     assert code == 0

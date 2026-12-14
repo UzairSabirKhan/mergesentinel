@@ -1,5 +1,7 @@
 """Change Impact Score (Spec 01 §6; D-064, FR5.3)."""
 
+import pytest
+
 from ms_core.domain.architecture.analyzer import ArchitectureAnalyzer
 from ms_core.domain.architecture.graph import DependencyGraph
 from ms_core.domain.architecture.impact import ChangeImpact
@@ -16,6 +18,7 @@ def modified(*paths: str) -> list[ChangedFile]:
     return [ChangedFile(p, None, 1, 0, "M") for p in paths]
 
 
+@pytest.mark.atc("ATC-23")
 def test_chain_direct_and_indirect() -> None:
     chain = g({"x/a.py", "y/b.py", "z/c.py"}, {("x/a.py", "y/b.py"), ("y/b.py", "z/c.py")})
     impact = ANALYZER.change_impact(chain, chain, modified("z/c.py"))

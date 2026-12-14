@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 
+import pytest
 from sqlmodel import Session, select
 
 from ms_hosted.db import AnalysisRun, PrEvent, PullRequest, Repository
@@ -14,6 +15,7 @@ def _count(hosted, table) -> int:
         return len(s.exec(select(table)).all())
 
 
+@pytest.mark.atc("ATC-07")
 def test_bad_or_missing_signature_rejected_and_nothing_stored(hosted) -> None:
     assert hosted.deliver(pr_payload(), secret="wrong").status_code == 401
     assert hosted.deliver(pr_payload(), signature="").status_code == 401
@@ -32,6 +34,7 @@ def test_ping_ok(hosted) -> None:
     assert hosted.deliver({"zen": "hi"}, event="ping").status_code == 200
 
 
+@pytest.mark.atc("ATC-01")
 def test_opened_pr_is_acknowledged_pending(hosted) -> None:
     response = hosted.deliver(pr_payload())
     assert response.status_code == 202 and response.json()["status"] == "pending"
@@ -47,6 +50,7 @@ def test_opened_pr_is_acknowledged_pending(hosted) -> None:
     assert (run.pull_request_id, run.head_sha, run.status) == (pr.id, "a" * 40, "pending")
 
 
+@pytest.mark.atc("ATC-05")
 def test_duplicate_delivery_ignored(hosted) -> None:
     hosted.deliver(pr_payload())
     again = hosted.deliver(pr_payload())
@@ -62,6 +66,7 @@ def test_new_head_creates_a_new_run(hosted) -> None:
         assert s.exec(select(PullRequest)).one().head_sha == "b" * 40
 
 
+@pytest.mark.atc("ATC-04")
 def test_other_base_branch_ignored(hosted) -> None:
     response = hosted.deliver(pr_payload(base="develop"))
     assert response.status_code == 202 and response.json()["status"] == "ignored"
@@ -76,6 +81,7 @@ def test_closed_marks_pr_closed_without_a_run(hosted) -> None:
         assert len(s.exec(select(AnalysisRun)).all()) == 1
 
 
+@pytest.mark.atc("ATC-06")
 def test_push_back_to_an_earlier_head_is_analysed_again(hosted) -> None:
     """Review I2: opened A, sync B, sync A, sync B - the last is a real push, not a redelivery."""
     a, b = "a" * 40, "b" * 40
@@ -104,6 +110,7 @@ def test_malformed_payload_with_valid_signature_is_400(hosted) -> None:
     assert _count(hosted, PrEvent) == 0
 
 
+@pytest.mark.atc("ATC-08")
 def test_non_ascii_signature_header_is_401_not_500(hosted) -> None:
     url = f"/webhooks/github/{hosted.repo_id}"
     headers = [(b"X-GitHub-Event", b"pull_request"), (b"X-Hub-Signature-256", b"sha256=\xff\xfe")]

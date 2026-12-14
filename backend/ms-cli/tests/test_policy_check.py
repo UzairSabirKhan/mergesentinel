@@ -37,6 +37,7 @@ def test_policy_check_valid_exit_0(repo, capsys) -> None:
     assert (code, out) == (0, "valid\n")
 
 
+@pytest.mark.atc("ATC-44")
 def test_policy_check_m8_reports_E001_E002_E003_exit_1(repo, capsys) -> None:
     repo.write({"policies/architecture.apl": M8})
     code, out, _ = run(capsys, "policy", "check", "policies/architecture.apl")
@@ -51,6 +52,7 @@ def test_policy_check_m8_reports_E001_E002_E003_exit_1(repo, capsys) -> None:
     ]
 
 
+@pytest.mark.atc("ATC-45")
 def test_policy_check_unreadable_exit_2(repo, capsys) -> None:
     code, out, err = run(capsys, "policy", "check", "policies/missing.apl")
     assert code == 2

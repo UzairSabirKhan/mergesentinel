@@ -59,6 +59,7 @@ def test_parameters_with_fewer_merges_use_all() -> None:
     assert p.reference_merges == 8
 
 
+@pytest.mark.atc("ATC-22")
 def test_compute_clips_and_weights() -> None:
     calc = CdiCalculator()
     p = calc.parameters_from([CdiDeltas(0.0, 0.0, 0.0, 0.0)] * 40)  # all SDs at their floors

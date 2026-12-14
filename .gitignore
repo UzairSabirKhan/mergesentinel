@@ -16,3 +16,4 @@ ms-hosted-data/
 node_modules/
 .next/
 *.tsbuildinfo
+reports/

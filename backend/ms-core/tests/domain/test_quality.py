@@ -38,6 +38,7 @@ HISTORY = [float(i) for i in range(1, 101)]  # median 50.5, 90th percentile 90.1
         ("medium", 10.0, HISTORY, [v("low")], "medium"),
     ],
 )
+@pytest.mark.atc("ATC-16")
 def test_quality_category_decision_table(
     risk: str, cdi: float | None, history: list[float], violations: list, category: str
 ) -> None:

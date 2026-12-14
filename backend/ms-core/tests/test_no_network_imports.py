@@ -4,6 +4,8 @@ import ast
 import importlib
 from pathlib import Path
 
+import pytest
+
 BANNED = frozenset(
     {
         "socket",
@@ -38,6 +40,7 @@ def _top_level_imports(path: Path) -> set[str]:
     return names
 
 
+@pytest.mark.atc("ATC-49")
 def test_core_imports_no_network_modules() -> None:
     files = sorted(SRC.rglob("*.py"))
     assert files, f"no sources found under {SRC}"

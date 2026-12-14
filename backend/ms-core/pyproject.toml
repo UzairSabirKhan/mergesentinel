@@ -28,6 +28,7 @@ packages = ["src/ms_core"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["atc(id): automated test case ID listed in the report (Table 5.x, RTM)"]
 
 [tool.ruff]
 line-length = 100

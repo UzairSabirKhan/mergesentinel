@@ -114,6 +114,7 @@ def test_claim_is_exclusive_until_the_lease_expires(world) -> None:
     assert _run(world, run_id).attempts == 2
 
 
+@pytest.mark.atc("ATC-02")
 def test_analysis_posts_one_comment_in_figure_order(world) -> None:
     run_id = world.new_run()
     assert world.process(run_id) == "analyzed"
@@ -144,6 +145,7 @@ def test_analysis_posts_one_comment_in_figure_order(world) -> None:
     assert _run(world, run_id).status == "analyzed"
 
 
+@pytest.mark.atc("ATC-03")
 def test_reanalysis_updates_the_same_comment(world) -> None:
     world.process(world.new_run())
     world.process(world.new_run())
@@ -159,12 +161,14 @@ def test_deleted_comment_is_posted_again(world) -> None:
         assert s.get(PullRequest, world.pr_id).comment_id == 101
 
 
+@pytest.mark.atc("ATC-13")
 def test_stale_run_is_superseded_without_a_comment(world) -> None:
     run_id = world.new_run(sha="b" * 40)  # the PR has moved on since this run was queued
     assert world.process(run_id) == "superseded"
     assert world.gh.calls == [] and _run(world, run_id).status == "superseded"
 
 
+@pytest.mark.atc("ATC-12")
 def test_failure_marks_failed_and_posts_notice(world, monkeypatch) -> None:
     def boom(*args, **kwargs):
         raise RuntimeError("analyser crashed")
@@ -264,6 +268,7 @@ def _merge_job(world) -> str:
         return job.id
 
 
+@pytest.mark.atc("ATC-28")
 def test_merge_job_records_the_new_merge(world, caplog) -> None:
     """FR13.1-13.4: the merged commit is fetched and recorded with its CDI, and degradation and
     erosion are recomputed; the summary is the CLI's own wording."""

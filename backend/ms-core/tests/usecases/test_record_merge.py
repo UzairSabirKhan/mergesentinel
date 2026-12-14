@@ -51,6 +51,7 @@ def retrain(repo: GitRepo, tmp_path: Path, results):
     return trainer.execute(run, lambda: False, "HEAD")
 
 
+@pytest.mark.atc("ATC-24")
 def test_retrain_records_every_first_parent_unit(git_repo: GitRepo, tmp_path: Path) -> None:
     shas = history_repo(git_repo)
     results = _store(tmp_path)
@@ -87,6 +88,7 @@ def test_bot_merge_measured_on_analysed_files_only(git_repo: GitRepo, tmp_path: 
     assert results.find_merge(bot).deltas == cdi.CdiDeltas(0.0, 0.0, 0.0, 0.0)
 
 
+@pytest.mark.atc("ATC-25")
 def test_ledger_introduces_and_resolves_edges(git_repo: GitRepo, tmp_path: Path) -> None:
     shas = history_repo(git_repo)
     results = _store(tmp_path)

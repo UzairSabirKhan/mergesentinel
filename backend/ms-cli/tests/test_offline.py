@@ -88,6 +88,7 @@ def _network_namespace_available() -> bool:
 @pytest.mark.skipif(
     not _network_namespace_available(), reason="unprivileged network namespaces unavailable"
 )
+@pytest.mark.atc("ATC-48")
 def test_analyze_runs_in_network_namespace(work: Repo) -> None:
     retrain = subprocess.run(
         ["unshare", "-rn", sys.executable, "-m", "ms_cli.main", "retrain", "--base", "origin/main"],

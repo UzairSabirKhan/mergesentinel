@@ -59,6 +59,7 @@ def test_empty_window_stable() -> None:
     assert state(noise(40) + [5.0], as_of=T0 + timedelta(days=80)) == "stable"
 
 
+@pytest.mark.atc("ATC-26")
 def test_spike_is_sudden_event() -> None:
     assert state(noise(40) + [5.0]) == "sudden_degradation_event"
 
@@ -73,6 +74,7 @@ def test_sudden_is_per_merge() -> None:
     )
 
 
+@pytest.mark.atc("ATC-27")
 def test_rising_mean_gradual() -> None:
     assert state(noise(40) + [0.3] * 7) == "gradually_degrading"
 

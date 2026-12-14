@@ -119,6 +119,7 @@ def test_analyze_runs_custom_rules_only_when_asked(work: Repo, capsys) -> None:
     assert out.rstrip().endswith("Exit status: 0 (no new violations; custom rules not run)")
 
 
+@pytest.mark.atc("ATC-09")
 def test_analyze_reports_timed_out_rule_and_continues(work: Repo, capsys) -> None:
     _commit_rules(work)
     code = main(["analyze", "--run-custom-rules"])

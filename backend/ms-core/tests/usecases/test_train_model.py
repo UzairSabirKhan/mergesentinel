@@ -37,6 +37,7 @@ def train(repo: Path, store_root: Path, cancelled=lambda: False, tip: str = "HEA
     return result, store
 
 
+@pytest.mark.atc("ATC-37")
 def test_train_model_succeeds_and_activates(planted: Path, tmp_path: Path) -> None:
     result, store = train(planted, tmp_path)
     run = result.run
@@ -82,6 +83,7 @@ def test_cancelled_at_each_checkpoint_saves_nothing(
     assert store.load_active() is None
 
 
+@pytest.mark.atc("ATC-36")
 def test_failed_training_keeps_current_model(planted: Path, tmp_path: Path) -> None:
     first, store = train(planted, tmp_path)
     result, _ = train(planted, tmp_path, tip="no-such-revision")
@@ -90,6 +92,7 @@ def test_failed_training_keeps_current_model(planted: Path, tmp_path: Path) -> N
     assert store.load_active().version == first.run.model_version
 
 
+@pytest.mark.atc("ATC-33")
 def test_too_few_positives_keeps_baseline_and_succeeds(tmp_path: Path) -> None:
     # Plan 03 spec §10 (Uzair): too few positives is a Succeeded run that keeps the baseline and
     # records the counts against the minimum (FR14.6); msentinel retrain exits 0.

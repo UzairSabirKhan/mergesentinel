@@ -86,3 +86,15 @@ def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
     repo.git("checkout", "-q", "-b", "feature")
     monkeypatch.chdir(clone)
     return repo
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):  # noqa: ANN001, ANN201, ARG001
+    """Show each automated test case ID (ATC-xx, the report's RTM) beside the test's name."""
+    outcome = yield
+    marker = item.get_closest_marker("atc")
+    if marker is not None:
+        report = outcome.get_result()
+        report.nodeid = f"{report.nodeid} [{marker.args[0]}]"
+        if ("atc", marker.args[0]) not in report.user_properties:
+            report.user_properties.append(("atc", marker.args[0]))

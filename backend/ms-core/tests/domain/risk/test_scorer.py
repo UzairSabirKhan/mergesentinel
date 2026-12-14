@@ -20,10 +20,12 @@ BANDS = (0.30, 0.60, 0.85)
     [(0.0, "low"), (0.2999, "low"), (0.30, "medium"), (0.5999, "medium"), (0.60, "high"),
      (0.8499, "high"), (0.85, "critical"), (1.0, "critical")],
 )  # fmt: skip
+@pytest.mark.atc("ATC-21")
 def test_risk_band_boundaries(p: float, band: str) -> None:
     assert risk_band(p, BANDS) == band
 
 
+@pytest.mark.atc("ATC-29")
 def test_score_with_bundled_baseline(tmp_path) -> None:
     baseline = ModelFileStore(tmp_path, InMemoryModelRegistry()).load_baseline()
     values = dict.fromkeys(FEATURE_NAMES, 0.0) | {

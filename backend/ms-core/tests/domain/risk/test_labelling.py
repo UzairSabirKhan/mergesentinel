@@ -50,6 +50,7 @@ def test_parse_unified_diff_hunks() -> None:
     assert nonblank_changed_lines(hunks) == 3
 
 
+@pytest.mark.atc("ATC-30")
 def test_szz_blames_introducer(git_repo: GitRepo) -> None:
     shas = build(git_repo)
     result, stats = labels(git_repo)
@@ -61,6 +62,7 @@ def test_szz_blames_introducer(git_repo: GitRepo) -> None:
     assert stats.delays_days == [5.0]
 
 
+@pytest.mark.atc("ATC-32")
 def test_introducer_outside_window_not_labelled(git_repo: GitRepo) -> None:
     shas = build(git_repo)
     assert labels(git_repo, window=1)[0][shas["intro"]].label == 0
@@ -93,6 +95,7 @@ def test_revert_after_14_days_ignored(git_repo: GitRepo) -> None:
     assert labels(git_repo)[0][shas["other"]].label == 0
 
 
+@pytest.mark.atc("ATC-31")
 def test_both_strategies_high_confidence(git_repo: GitRepo) -> None:
     shas = build(git_repo)
     git_repo.commit(

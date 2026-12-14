@@ -133,6 +133,7 @@ def api(tmp_path: Path):
     return client
 
 
+@pytest.mark.atc("ATC-51")
 def test_requests_without_a_valid_session_are_refused(api) -> None:
     url = "/api/repositories"
     assert api.get(url).status_code == 401
@@ -147,6 +148,7 @@ def test_requests_without_a_valid_session_are_refused(api) -> None:
     assert api.get(url, headers=auth()).status_code == 200
 
 
+@pytest.mark.atc("ATC-52")
 def test_repositories_are_scoped_to_the_tokens_organization(api) -> None:
     body = api.get("/api/repositories", headers=auth()).json()
     assert [r["full_name"] for r in body] == ["acme/core-api"]
@@ -168,6 +170,7 @@ def _numbers(api, **params) -> list[int]:
     return [p["number"] for p in response.json()["items"]]
 
 
+@pytest.mark.atc("ATC-53")
 def test_pull_list_fields_filters_sort_and_pages(api) -> None:
     url = f"/api/repositories/{api.ids['repo']}/pulls"
     first = api.get(url, headers=auth()).json()
@@ -214,6 +217,7 @@ def test_pull_list_fields_filters_sort_and_pages(api) -> None:
     assert api.get(url, params={"page_size": 1000}, headers=auth()).status_code == 422
 
 
+@pytest.mark.atc("ATC-54")
 def test_report_page_data(api) -> None:
     body = api.get(f"/api/pulls/{api.ids[2]}", headers=auth()).json()
     assert body["pull_request"]["number"] == 2 and body["status"] == "analyzed"
@@ -223,6 +227,7 @@ def test_report_page_data(api) -> None:
     assert pending["status"] == "pending" and pending["report"] is None
 
 
+@pytest.mark.atc("ATC-56")
 def test_search_finds_pulls_by_title_and_repositories_by_name_in_tenant_only(api) -> None:
     body = api.get("/api/search", params={"q": "data"}, headers=auth()).json()
     assert [p["number"] for p in body["pull_requests"]] == [2]
@@ -246,6 +251,7 @@ def _validate(api, text: str, path: str = "policies/architecture.apl"):
     )
 
 
+@pytest.mark.atc("ATC-57")
 def test_policy_validation_passes_a_valid_draft(api) -> None:
     good = 'layer api = "src/api/**"\nlayer data = "src/data/**"\ndeny api -> data severity high\n'
     body = _validate(api, good).json()
@@ -256,6 +262,7 @@ def test_policy_validation_passes_a_valid_draft(api) -> None:
     }
 
 
+@pytest.mark.atc("ATC-58")
 def test_policy_validation_reports_errors_by_type_and_line(api) -> None:
     bad = 'layer api = "src/api/**"\ndeny api -> nowhere severity high\nlayr x\n'
     body = _validate(api, bad).json()
@@ -266,6 +273,7 @@ def test_policy_validation_reports_errors_by_type_and_line(api) -> None:
     assert sum(body["summary"].values()) == len(body["issues"])
 
 
+@pytest.mark.atc("ATC-59")
 def test_policy_validation_writes_nothing(api, tmp_path) -> None:
     clone = Path(api.app.state.engine.url.database).parent / "clone.git"
     before = subprocess.run(
@@ -282,11 +290,13 @@ def test_policy_validation_rejects_oversized_drafts(api) -> None:
     assert _validate(api, "#" * 300_000).status_code == 413
 
 
+@pytest.mark.atc("ATC-60")
 def test_critical_band_is_a_filter_value(api) -> None:
     """D-048/D-189: four bands; the core emits 'critical' at >= 0.85."""
     assert _numbers(api, band="critical") == []
 
 
+@pytest.mark.atc("ATC-55")
 def test_search_finds_pull_requests_by_number(api) -> None:
     """FR2.3: by number or title."""
     for q in ("2", "#2"):

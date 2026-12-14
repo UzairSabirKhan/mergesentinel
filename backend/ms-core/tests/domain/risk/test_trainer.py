@@ -103,6 +103,7 @@ def test_uncalibrated_when_slope_not_positive() -> None:
     assert (cal.status, cal.reason) == ("uncalibrated", "slope A <= 0")
 
 
+@pytest.mark.atc("ATC-34")
 def test_uncalibrated_when_few_validation_positives() -> None:
     m = np.linspace(-2, 2, 200)
     y = np.zeros(200, dtype=int)
@@ -115,6 +116,7 @@ def test_calibration_probability() -> None:
     assert cal.probability(0.5) == pytest.approx(0.5)
 
 
+@pytest.mark.atc("ATC-35")
 def test_importance_has_every_feature_and_no_bias() -> None:
     trainer = ModelTrainer()
     val = synthetic(500, 10)

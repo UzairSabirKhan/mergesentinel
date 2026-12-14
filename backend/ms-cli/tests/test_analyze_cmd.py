@@ -50,6 +50,7 @@ def test_no_commits_beyond_merge_base(work: Repo, capsys) -> None:
     assert (code, out) == (0, "no changes to analyse\n")
 
 
+@pytest.mark.atc("ATC-47")
 def test_shallow_clone_refused_exit_2(work: Repo, tmp_path: Path, capsys, monkeypatch) -> None:
     shallow = tmp_path / "shallow"
     upstream = tmp_path / "upstream"
@@ -78,6 +79,7 @@ def test_base_override(work: Repo, capsys) -> None:
     assert "closed:api" in out
 
 
+@pytest.mark.atc("ATC-50")
 def test_uncommitted_changes_warning(work: Repo, capsys) -> None:
     work.commit({"README.md": "x\n"})
     (work.path / "src/api/x.py").write_text("from src.data import y\n")
@@ -86,6 +88,7 @@ def test_uncommitted_changes_warning(work: Repo, capsys) -> None:
     assert "uncommitted changes are not analysed" in err
 
 
+@pytest.mark.atc("ATC-15")
 def test_changed_policy_file_validated_reported_not_applied(work: Repo, capsys) -> None:
     work.commit(
         {
@@ -115,6 +118,7 @@ def test_missing_policy_file_C003_and_builtins_still_run(work: Repo, capsys) -> 
     assert code == 1
 
 
+@pytest.mark.atc("ATC-11")
 def test_config_error_has_line_and_other_analyses_complete(work: Repo, capsys) -> None:
     work.git("checkout", "-q", "main")
     work.commit({"ms-config.yaml": CONFIG + "rules:\n  colour: red\n"}, "config")
@@ -128,6 +132,7 @@ def test_config_error_has_line_and_other_analyses_complete(work: Repo, capsys) -
     assert code == 1
 
 
+@pytest.mark.atc("ATC-10")
 def test_missing_config_uses_defaults_and_builtins(work: Repo, capsys) -> None:
     work.commit(
         {"src/data/y.py": "from src.api import x\n", "src/api/x.py": "from src.data import y\n"}
@@ -172,6 +177,7 @@ def _advance_main(work: Repo, files: dict[str, str]) -> None:
     work.git("checkout", "-q", branch)
 
 
+@pytest.mark.atc("ATC-14")
 def test_policies_read_at_merge_base_not_head(work: Repo, capsys) -> None:
     work.commit({"src/api/x.py": "from src.data import y\n"})
     _advance_main(work, {"policies/architecture.apl": POLICY + "allow api -> data\n"})
@@ -180,16 +186,19 @@ def test_policies_read_at_merge_base_not_head(work: Repo, capsys) -> None:
     assert "closed:api" in out and "src/api/x.py -> src/data/y.py" in out
 
 
+@pytest.mark.atc("ATC-41")
 def test_exit_1_on_new_violation(work: Repo, capsys) -> None:
     work.commit({"src/api/x.py": "from src.data import y\n"})
     assert run(capsys)[0] == 1
 
 
+@pytest.mark.atc("ATC-42")
 def test_exit_0_without(work: Repo, capsys) -> None:
     work.commit({"src/api/z.py": "from src.services import s\n"})
     assert run(capsys)[0] == 0
 
 
+@pytest.mark.atc("ATC-43")
 def test_exit_2_on_error(work: Repo, capsys, monkeypatch) -> None:
     work.commit({"src/api/x.py": "from src.data import y\n"})
     monkeypatch.setenv("PATH", "")
@@ -255,6 +264,7 @@ LAYOUT = [
 ]
 
 
+@pytest.mark.atc("ATC-38")
 def test_analyze_prints_report_layout(work: Repo, capsys) -> None:
     # Plan 03 Task 9 (SRS Figure 2.8.1.2; spec §9): this order, no reviewers line.
     import re
@@ -272,6 +282,7 @@ def test_analyze_prints_report_layout(work: Repo, capsys) -> None:
     assert code == 1
 
 
+@pytest.mark.atc("ATC-39")
 def test_analyze_after_retrain_shows_cdi(work: Repo, capsys) -> None:
     import re
 
@@ -285,6 +296,7 @@ def test_analyze_after_retrain_shows_cdi(work: Repo, capsys) -> None:
     assert code == 1
 
 
+@pytest.mark.atc("ATC-40")
 def test_analyze_stores_report_row(work: Repo, capsys) -> None:
     import sqlite3
 

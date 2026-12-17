@@ -4,3 +4,6 @@ playwright-report/
 blob-report/
 playwright/.auth/
 .env.e2e
+.e2e-data/
+results/
+!.env.e2e.example

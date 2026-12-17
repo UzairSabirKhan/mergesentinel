@@ -1,14 +1,18 @@
 {
-  "name": "e2e",
+  "name": "mergesentinel-e2e",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "Playwright end-to-end tests for the MergeSentinel dashboard and API",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "playwright test",
+    "test:chromium": "playwright test --project=api --project=chromium",
+    "test:all-browsers": "playwright test --grep-invert @visual",
+    "test:smoke": "playwright test --project=api --project=chromium --grep @smoke",
+    "test:visual": "playwright test tests/visual --project=chromium",
+    "test:ci": "playwright test --project=api --project=chromium --grep-invert @visual",
+    "report": "playwright show-report"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "devDependencies": {
     "@clerk/testing": "^2.3.21",
     "@playwright/test": "^1.66.0"

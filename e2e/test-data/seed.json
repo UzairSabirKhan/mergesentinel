@@ -1,0 +1,121 @@
+{
+  "_about": "Test dataset loaded by seed/seed.py before every run. Tests read the same file, so the data and the expectations cannot drift apart. Not real analysis output: values are chosen to cover every band, status and quality category.",
+  "webhookSecret": "e2e-webhook-secret",
+  "otherTenant": "org_e2e_other_tenant",
+  "repositories": [
+    {
+      "id": "e2e0000000000000000000000000r001",
+      "tenant": "test-org",
+      "fullName": "UzairSabirKhan/httpx",
+      "defaultBranch": "master",
+      "modelType": "baseline",
+      "pullRequests": [
+        {
+          "id": "e2e000000000000000000000000p0001", "number": 1,
+          "title": "Reuse the client's default sentinel in the transport", "author": "UzairSabirKhan",
+          "head": "demo/transport-shortcut", "additions": 1, "deletions": 0, "status": "analyzed",
+          "risk": 0.01, "band": "low", "quality": "low",
+          "contributions": [["lines_added", 1, -2.80], ["delta_complexity", 0, -0.48], ["change_impact", 0.6, -0.47]],
+          "changeImpact": { "score": 0.6, "direct": 2, "indirect": 34, "modules": 5 },
+          "cdi": { "value": 0.21, "components": { "complexity": 0, "coupling": 1, "duplication": -0.0006051730189661209, "violations": 1 } },
+          "violations": [
+            { "rule_id": "deny:transports->client", "source": "httpx/_transports/default.py", "target": "httpx/_client.py", "line": 38, "severity": "high",
+              "message": "'httpx/_transports/default.py' (transports) imports 'httpx/_client.py' (client); denied by 'deny transports -> client'",
+              "suggested_fix": "remove the import or move the code out of layer client" },
+            { "rule_id": "builtin:coupling", "source": "httpx/_transports/default.py", "target": "", "line": null, "severity": "medium",
+              "message": "'httpx/_transports/default.py' has fan-out 8, above the limit of 7",
+              "suggested_fix": "split the file or reduce its dependencies" },
+            { "rule_id": "custom:TRANSPORT_IMPORT_ALLOWLIST", "source": "httpx/_transports/default.py", "target": "httpx/_client.py", "line": null, "severity": "medium",
+              "message": "transport imports httpx/_client.py, which is outside its allow list",
+              "suggested_fix": "" }
+          ]
+        },
+        {
+          "id": "e2e000000000000000000000000p0002", "number": 2,
+          "title": "Add a retry budget to the connection pool", "author": "momin-ahmad",
+          "head": "feature/retry-budget", "additions": 48, "deletions": 6, "status": "analyzed",
+          "risk": 0.42, "band": "medium", "quality": "medium",
+          "violations": [
+            { "rule_id": "builtin:coupling", "source": "httpx/_transports/pool.py", "target": "", "line": null, "severity": "medium",
+              "message": "'httpx/_transports/pool.py' has fan-out 9, above the limit of 7",
+              "suggested_fix": "split the file or reduce its dependencies" }
+          ]
+        },
+        {
+          "id": "e2e000000000000000000000000p0003", "number": 3,
+          "title": "Move URL parsing into the models module", "author": "UzairSabirKhan",
+          "head": "refactor/url-parsing", "additions": 210, "deletions": 180, "status": "analyzed",
+          "risk": 0.71, "band": "high", "quality": "low", "violations": []
+        },
+        {
+          "id": "e2e000000000000000000000000p0004", "number": 4,
+          "title": "Rewrite the transport layer", "author": "momin-ahmad",
+          "head": "rewrite/transport", "additions": 1200, "deletions": 900, "status": "analyzed",
+          "risk": 0.91, "band": "critical", "quality": "low",
+          "violations": [
+            { "rule_id": "deny:transports->client", "source": "httpx/_transports/http2.py", "target": "httpx/_client.py", "line": 12, "severity": "high",
+              "message": "'httpx/_transports/http2.py' (transports) imports 'httpx/_client.py' (client); denied by 'deny transports -> client'",
+              "suggested_fix": "remove the import or move the code out of layer client" },
+            { "rule_id": "deny:transports->api", "source": "httpx/_transports/http2.py", "target": "httpx/_api.py", "line": 14, "severity": "critical",
+              "message": "'httpx/_transports/http2.py' (transports) imports 'httpx/_api.py' (api); denied by 'deny transports -> api'",
+              "suggested_fix": "remove the import or move the code out of layer api" }
+          ]
+        },
+        {
+          "id": "e2e000000000000000000000000p0005", "number": 5,
+          "title": "Fix a typo in the README", "author": "momin-ahmad",
+          "head": "docs/readme-typo", "additions": 1, "deletions": 1, "status": "analyzed",
+          "risk": 0.03, "band": "low", "quality": "high", "violations": []
+        },
+        {
+          "id": "e2e000000000000000000000000p0006", "number": 6,
+          "title": "Bump certifi", "author": "UzairSabirKhan",
+          "head": "deps/certifi", "additions": 2, "deletions": 2, "status": "pending"
+        },
+        {
+          "id": "e2e000000000000000000000000p0007", "number": 7,
+          "title": "Experimental HTTP/3 support", "author": "momin-ahmad",
+          "head": "feature/http3", "additions": 640, "deletions": 12, "status": "failed",
+          "failureReason": "git fetch failed: the head commit is no longer on GitHub"
+        }
+      ],
+      "fillers": { "from": 8, "to": 27, "titlePrefix": "Maintenance change", "risk": 0.45, "band": "medium", "quality": "medium" }
+    },
+    {
+      "id": "e2e0000000000000000000000000r002",
+      "tenant": "test-org",
+      "fullName": "UzairSabirKhan/express-lite",
+      "defaultBranch": "main",
+      "modelType": "repository",
+      "pullRequests": [
+        {
+          "id": "e2e000000000000000000000000p0101", "number": 1,
+          "title": "Add request timeouts to the router", "author": "momin-ahmad",
+          "head": "feature/router-timeouts", "additions": 30, "deletions": 4, "status": "analyzed",
+          "risk": 0.20, "band": "low", "quality": "high", "violations": []
+        },
+        {
+          "id": "e2e000000000000000000000000p0102", "number": 2,
+          "title": "Inline the view cache", "author": "UzairSabirKhan",
+          "head": "perf/view-cache", "additions": 90, "deletions": 70, "status": "analyzed",
+          "risk": 0.40, "band": "medium", "quality": "medium", "violations": []
+        }
+      ]
+    },
+    {
+      "id": "e2e0000000000000000000000000r003",
+      "tenant": "other",
+      "fullName": "other-org/secret-service",
+      "defaultBranch": "main",
+      "modelType": "baseline",
+      "pullRequests": [
+        {
+          "id": "e2e000000000000000000000000p0201", "number": 1,
+          "title": "Rotate the secret service keys", "author": "eve",
+          "head": "ops/rotate-keys", "additions": 5, "deletions": 5, "status": "analyzed",
+          "risk": 0.10, "band": "low", "quality": "high", "violations": []
+        }
+      ]
+    }
+  ]
+}

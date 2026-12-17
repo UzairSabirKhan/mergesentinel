@@ -1,0 +1,7 @@
+[
+  { "case": "PR number with #", "term": "#1", "repositories": [], "pullRequests": ["#1 Reuse the client's default sentinel in the transport", "#1 Add request timeouts to the router"] },
+  { "case": "words in titles", "term": "transport", "repositories": [], "pullRequests": ["#4 Rewrite the transport layer", "#1 Reuse the client's default sentinel in the transport"] },
+  { "case": "repository name", "term": "express", "repositories": ["UzairSabirKhan/express-lite"], "pullRequests": [] },
+  { "case": "another organization's data is never found", "term": "secret", "repositories": [], "pullRequests": [] },
+  { "case": "unknown text", "term": "zzz-no-such-thing", "repositories": [], "pullRequests": [] }
+]

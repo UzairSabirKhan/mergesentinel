@@ -1,0 +1,16 @@
+[
+  { "case": "no filter", "filters": {}, "total": 27, "first": 27 },
+  { "case": "band low", "filters": { "band": "Low" }, "total": 2, "first": 5 },
+  { "case": "band medium", "filters": { "band": "Medium" }, "total": 21, "first": 27 },
+  { "case": "band high", "filters": { "band": "High" }, "total": 1, "first": 3 },
+  { "case": "band critical", "filters": { "band": "Critical" }, "total": 1, "first": 4 },
+  { "case": "status pending", "filters": { "status": "Pending" }, "total": 1, "first": 6 },
+  { "case": "status failed", "filters": { "status": "Failed" }, "total": 1, "first": 7 },
+  { "case": "quality low", "filters": { "quality": "Low" }, "total": 3, "first": 4 },
+  { "case": "quality high", "filters": { "quality": "High" }, "total": 1, "first": 5 },
+  { "case": "text in title", "filters": { "text": "transport" }, "total": 2, "first": 4 },
+  { "case": "text is an author", "filters": { "text": "momin-ahmad" }, "total": 14, "first": 27 },
+  { "case": "two filters together", "filters": { "band": "Low", "quality": "High" }, "total": 1, "first": 5 },
+  { "case": "sorted by risk", "filters": { "sort": "Highest risk first" }, "total": 27, "first": 4 },
+  { "case": "no match", "filters": { "text": "zzz-no-such-pr" }, "total": 0, "first": null }
+]

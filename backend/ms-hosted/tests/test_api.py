@@ -10,10 +10,12 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from ms_hosted.app import create_app
+from ms_hosted.auth import verify
 from ms_hosted.db import AnalysisRun, PullRequest, Report, Repository, make_engine
 from ms_hosted.secrets import SecretBox
 from ms_hosted.settings import Settings
@@ -146,6 +148,24 @@ def test_requests_without_a_valid_session_are_refused(api) -> None:
     )
     assert api.get(url, headers={"Authorization": f"Bearer {expired}"}).status_code == 401
     assert api.get(url, headers=auth()).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("claims", "reason"),
+    [
+        ({"exp": -60}, "ExpiredSignatureError"),
+        ({"nbf": 60, "iat": 60}, "ImmatureSignatureError"),
+    ],
+)
+def test_a_refused_session_logs_which_check_failed(caplog, claims, reason) -> None:
+    now = int(time.time())
+    shifted = {k: now + v for k, v in claims.items()}
+    bad = token(**shifted)
+    with caplog.at_level("WARNING", logger="ms_hosted.auth"), pytest.raises(HTTPException) as e:
+        verify(bad, PUBLIC_PEM, (PARTY,))
+    assert e.value.detail == "invalid session"  # the client still learns nothing more
+    assert reason in caplog.text
+    assert bad not in caplog.text
 
 
 @pytest.mark.atc("ATC-52")

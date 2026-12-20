@@ -6,12 +6,14 @@ refused with 401, which the dashboard turns into a redirect to sign-in (FR15.9, 
 The tenant is the token's active organization, or the user when none is active.
 """
 
+import logging
 from dataclasses import dataclass
 
 import jwt
 from fastapi import HTTPException, Request
 
 LEEWAY_SECONDS = 5
+log = logging.getLogger("ms_hosted.auth")
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,8 @@ def verify(token: str, public_key: str, parties: tuple[str, ...]) -> Principal:
         claims = jwt.decode(token, public_key, algorithms=["RS256"], leeway=LEEWAY_SECONDS,
                             options={"require": ["exp", "nbf", "sub"]})  # fmt: skip
     except jwt.PyJWTError as exc:
+        # Which check failed (expired, not yet valid, signature) goes to the log, never the token.
+        log.warning("session refused: %s", type(exc).__name__)
         raise _refuse("invalid session") from exc
     if claims.get("azp") not in parties:
         raise _refuse("session issued for another origin")

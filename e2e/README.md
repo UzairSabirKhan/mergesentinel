@@ -17,7 +17,7 @@ API and the dashboard on a freshly seeded database, so results do not depend on 
 | --- | --- |
 | `npm run test:chromium` | API tests and every browser test on Chromium |
 | `npm run test:smoke` | only `@smoke` |
-| `npm run test:all-browsers` | Chromium, Firefox and WebKit, without visual tests |
+| `npm run test:all-browsers` | Chromium, Firefox and Microsoft Edge, without visual tests (Edge needs `npx playwright install msedge` once; it asks for sudo) |
 | `npm run test:visual` | visual baselines (add `-- --update-snapshots` once, then review the images) |
 | `npm run report` | open the last HTML report |
 

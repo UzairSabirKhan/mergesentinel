@@ -55,12 +55,14 @@ module.exports = defineConfig({
     ...[
       ["chromium", "Desktop Chrome"],
       ["firefox", "Desktop Firefox"],
-      ["webkit", "Desktop Safari"],
-    ].map(([name, device]) => ({
+      // The SRS supports Chrome, Edge and Firefox. WebKit is left out: it drops Clerk's Secure
+      // session cookies over http://localhost, so every signed-in test would fail.
+      ["msedge", "Desktop Edge", { channel: "msedge" }],
+    ].map(([name, device, extra = {}]) => ({
       name,
       testMatch: browserTests,
       ...signedIn,
-      use: { ...devices[device], ...signedIn.use },
+      use: { ...devices[device], ...extra, ...signedIn.use },
     })),
   ],
   // Both servers start fresh on the seeded data. Stop the demo servers first: a server already

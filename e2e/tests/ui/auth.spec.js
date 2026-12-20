@@ -68,10 +68,15 @@ test.describe("Signed in", () => {
           page,
           emailAddress: process.env.E2E_CLERK_USER_EMAIL,
         });
-        await page.goto("/repositories");
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-          "Repositories",
-        );
+        // After sign-in, Clerk may still be redirecting the page; in Firefox that aborts a goto
+        // started at the same moment (NS_BINDING_ABORTED). Retry the visit until it lands.
+        await expect(async () => {
+          await page.goto("/repositories");
+          await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+            "Repositories",
+            { timeout: 2_000 },
+          );
+        }).toPass({ timeout: 15_000 });
 
         await clerk.signOut({ page });
         await page.goto("/repositories");

@@ -42,7 +42,7 @@ API and the dashboard on a freshly seeded database, so results do not depend on 
 | `tests/ui/` | Auth, repositories, pull requests, report, validator, navigation, search |
 | `tests/api/` | Dashboard API (GET, POST), webhook, PUT/PATCH/DELETE refused with 405 |
 | `tests/network/` | Interception of the browser's Server Action requests |
-| `tests/visual/`, `tests/responsive/` | Screenshot comparison; desktop and tablet-landscape widths |
+| `tests/visual/`, `tests/responsive/` | Screenshot comparison; desktop widths of 1,280 px and wider (UI-3) |
 | `tests/tools/` | Codegen recording (raw and reviewed), deliberate evidence capture |
 | `tests/ai/` | Seed test for the Playwright agents; agent output goes in `tests/ai/generated/` |
 

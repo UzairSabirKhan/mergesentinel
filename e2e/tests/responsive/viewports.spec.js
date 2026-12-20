@@ -1,5 +1,5 @@
-// Responsive layout at desktop and tablet-landscape widths (data-driven). Phone widths are out of
-// scope for this release: the dashboard is a desktop tool.
+// Responsive layout at the supported desktop widths (data-driven). UI-3 designs the dashboard for
+// screens at least 1,280 px wide, so narrower widths are out of scope.
 // A viewport is not a real device: it checks layout only, not touch, fonts or device browsers.
 const { test, expect } = require("../../fixtures");
 const viewports = require("../../test-data/viewports.json");

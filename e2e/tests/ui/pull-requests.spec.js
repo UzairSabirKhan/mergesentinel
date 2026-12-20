@@ -18,8 +18,9 @@ test(
       "newest",
     ); // CSS
     await expect(pulls.page.locator('//th[text()="Risk"]')).toBeVisible(); // XPath
-    await expect(pulls.row(1)).toContainText("0.01"); // filter()
-    await expect(pulls.row(1)).toContainText("Low");
+    // Page 1 holds #27 to #8 (newest first), so PR #1 is not on it.
+    await expect(pulls.row(27)).toContainText("0.45"); // filter()
+    await expect(pulls.row(27)).toContainText("Medium");
     await expect(pulls.dataRows().first()).toContainText("#27"); // first()
     await expect(pulls.dataRows().last()).toContainText("#8"); // last()
   },

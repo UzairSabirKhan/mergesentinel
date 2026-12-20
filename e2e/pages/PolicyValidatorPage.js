@@ -14,7 +14,7 @@ class PolicyValidatorPage extends BasePage {
     this.passed = page.getByText("Validation passed");
     this.failed = page.getByText("Validation failed");
     this.summary = page.getByText(/^Syntax errors: \d+/);
-    this.error = page.getByRole("alert");
+    this.error = page.getByRole("main").getByRole("alert"); // Next.js adds its own empty alert outside main
     this.issues = page.locator("ul li.font-mono");
   }
 

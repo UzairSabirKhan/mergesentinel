@@ -90,9 +90,12 @@ test.describe("Policy Validator requests", () => {
 });
 
 test(
-  "TC40 search survives a network failure without breaking the page",
-  { tag: ["@negative", "@network"] },
+  "TC40 search survives a network failure without breaking the page (DEF-02)",
+  { tag: ["@negative", "@network", "@defect"] },
   async ({ repositoriesPage, page }) => {
+    // Known defect DEF-02: the search box has no error handling, so a failed request crashes the
+    // page ("This page couldn't load"). Expected failure until fixed; then it reports as passed.
+    test.fail(true, "DEF-02: a failed search request crashes the page");
     await repositoriesPage.open();
     await interceptServerActions(page, "/repositories", (route) =>
       route.abort("internetdisconnected"),

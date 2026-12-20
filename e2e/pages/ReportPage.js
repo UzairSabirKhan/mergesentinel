@@ -11,7 +11,7 @@ class ReportPage extends BasePage {
     this.violationsCard = page.locator("section").filter({
       has: page.getByRole("heading", { name: /^New violations/ }),
     });
-    this.failureAlert = page.getByRole("alert");
+    this.failureAlert = page.getByRole("main").getByRole("alert");
     this.pendingNotice = page.getByText("Analysis is pending");
     this.notAdvisoryNote = page.getByText(
       "it does not block or approve merges",

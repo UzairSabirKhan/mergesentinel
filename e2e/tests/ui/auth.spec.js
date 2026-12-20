@@ -78,9 +78,12 @@ test.describe("Signed in", () => {
           );
         }).toPass({ timeout: 15_000 });
 
+        // Signing out navigates the page too, so the same race applies here.
         await clerk.signOut({ page });
-        await page.goto("/repositories");
-        await expect(page).toHaveURL(/\/sign-in/);
+        await expect(async () => {
+          await page.goto("/repositories");
+          await expect(page).toHaveURL(/\/sign-in/, { timeout: 2_000 });
+        }).toPass({ timeout: 15_000 });
       } finally {
         await context.close();
       }

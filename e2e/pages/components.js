@@ -29,8 +29,9 @@ class TopBar {
     return this.searchResults.getByRole("link");
   }
 
+  // exact: a pull request link also contains its repository's name (ignored for a RegExp name).
   async openResult(name) {
-    await this.searchResults.getByRole("link", { name }).click();
+    await this.searchResults.getByRole("link", { name, exact: true }).click();
   }
 
   async clearSearchWithEscape() {

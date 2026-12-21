@@ -7,8 +7,10 @@
     "test": "playwright test",
     "test:chromium": "playwright test --project=api --project=chromium",
     "test:all-browsers": "playwright test --grep-invert @visual",
+    "test:all-browsers:prod": "E2E_PROD=1 playwright test --grep-invert @visual",
     "test:smoke": "playwright test --project=api --project=chromium --grep @smoke",
     "test:visual": "playwright test tests/visual --project=chromium",
+    "test:codegen-raw": "E2E_RAW=1 playwright test tests/tools/codegen-raw.spec.js --project=chromium",
     "test:ci": "playwright test --project=api --project=chromium --grep-invert @visual",
     "report": "playwright show-report"
   },

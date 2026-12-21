@@ -5,6 +5,9 @@ const { defineConfig, devices } = require("@playwright/test");
 const DASHBOARD = process.env.DASHBOARD_URL ?? "http://localhost:3000";
 const API = process.env.API_URL ?? "http://127.0.0.1:8000";
 const CI = !!process.env.CI;
+// E2E_PROD=1 runs a local suite against a production build, as CI does: a dev server is slow
+// enough under parallel load to fail timing-sensitive tests in Firefox and Edge.
+const PROD = CI || !!process.env.E2E_PROD;
 const REPO = path.resolve(__dirname, "..");
 const DATA_DIR = path.join(__dirname, ".e2e-data");
 const PYTHON = path.join(REPO, ".venv", "bin", "python");
@@ -23,6 +26,8 @@ const browserTests =
 
 module.exports = defineConfig({
   testDir: "./tests",
+  // The raw codegen recording is lab evidence, not a regression test: E2E_RAW=1 runs it.
+  testIgnore: process.env.E2E_RAW ? [] : ["**/tools/codegen-raw.spec.js"],
   fullyParallel: true,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
@@ -84,7 +89,7 @@ module.exports = defineConfig({
       },
     },
     {
-      command: CI ? "npm run build && npm run start" : "npm run dev",
+      command: PROD ? "npm run build && npm run start" : "npm run dev",
       cwd: path.join(REPO, "frontend", "ms-dashboard"),
       url: `${DASHBOARD}/sign-in`,
       reuseExistingServer: false,

@@ -18,6 +18,8 @@ API and the dashboard on a freshly seeded database, so results do not depend on 
 | `npm run test:chromium` | API tests and every browser test on Chromium |
 | `npm run test:smoke` | only `@smoke` |
 | `npm run test:all-browsers` | Chromium, Firefox and Microsoft Edge, without visual tests (Edge needs `npx playwright install msedge` once; it asks for sudo) |
+| `npm run test:all-browsers:prod` | the same, against a production build of the dashboard (`next build` first, about a minute); use it for cross-browser results |
+| `npm run test:codegen-raw` | the raw codegen recording (lab evidence; excluded from every other run) |
 | `npm run test:visual` | visual baselines (add `-- --update-snapshots` once, then review the images) |
 | `npm run report` | open the last HTML report |
 

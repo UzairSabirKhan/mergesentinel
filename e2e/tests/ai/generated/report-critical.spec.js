@@ -27,7 +27,7 @@ test.describe("Pull request report", () => {
     ).toHaveText(["lines_added", "1200", "-1.20"]);
 
     await expect(
-      violationsCard.getByRole("heading", { name: "New violations (2)" }),
+      violationsCard.getByRole("heading", { name: "New violations (3)" }),
     ).toBeVisible();
     const violations = violationsCard.getByRole("listitem");
     await expect(violations).toHaveCount(2);

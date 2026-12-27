@@ -9,7 +9,7 @@ test.describe("Pull request filters", () => {
     data,
   }) => {
     const alert = page.getByRole("main").getByRole("alert");
-    const tryAgain = alert.getByRole("button", { name: "Try again" });
+    const tryAgain = alert.getByRole("button", { name: "Retry" });
 
     // 1. Open LIST with '&band=bogus' appended.
     await pulls.open(data.httpx.id, "band=bogus");

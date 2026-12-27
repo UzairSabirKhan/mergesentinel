@@ -590,3 +590,13 @@ Covers the pull request list (filters and paging), the pull request report and t
     - expect: An alert appears in main (works today)
     - expect: The POST response status should be below 500. Today it is 500, although the API itself answers 413
     - expect: The alert should read 'policy text is larger than 256 KiB', on a production build as well
+
+#### 5.9. A failed analysis should not be labelled 'analyzed'
+
+**File:** `tests/ai/generated/defect-failed-analyzed-label.spec.js`
+
+**Steps:**
+  1. Open REPORT(e2e000000000000000000000000p0007).
+    - expect: The report header (`article header`) shows '#7 Experimental HTTP/3 support' and status 'Failed' (works today)
+    - expect: An alert in main reads 'Analysis failed: git fetch failed: the head commit is no longer on GitHub. Push a new commit to analyse again.' (works today)
+    - expect: The report header should not say 'analyzed'. Today it reads 'analyzed <time>', because the API returns the run's finish time as `analyzed_at` whatever the status. Do not assert the time format
